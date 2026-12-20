@@ -29,7 +29,7 @@ ScreenWeave simgesine sağ tıklayıp **Panorama galerisi** üzerinden on hazır
 **Windows arka planını izle** isteğe bağlıdır. Açıkken Windows'un masaüstü kayıt defterindeki yeni yerel JPG, PNG veya BMP yolunu algılar, ortadan kırpar ve panoramaya dönüştürür. Aynı dosyanın üzerine yazılması, slayt gösterileri ve dinamik temalar desteklenmez. Paylaşım açıksa seçtiğiniz kişisel görsellerin sağ alt kısmı da aktarılır.
 
 1. **KDE eşleştirme paketi oluştur** ile iki IPv4 adresini girin. ZIP'i gizli tutun. Anahtarlar ve resim parçaları kullanıcıya ait %LOCALAPPDATA%\EkranKarart altında kalır.
-2. **KDE ile paylaş** seçeneğini açın. Windows yalnızca seçilen yerel adreste TCP 49183 üzerinden belirtilen istemciyi kabul eder. Bağlantı engellenirse yönetici PowerShell'de uygulamanın yanındaki KDE-Ag.ps1 betiğiyle yalnızca bu iki IP için Wi-Fi kuralı oluşturabilirsiniz. IP değişirse paketi ve kuralı yenileyin.
+2. **KDE ile paylaş** seçeneğini açın. Windows yalnızca seçilen yerel adreste TCP 47831 üzerinden belirtilen istemciyi kabul eder. Bağlantı engellenirse yönetici PowerShell'de uygulamanın yanındaki KDE-Ag.ps1 betiğiyle yalnızca bu iki IP için Wi-Fi kuralı oluşturabilirsiniz. IP değişirse paketi ve kuralı yenileyin.
 3. ZIP'i KDE dizüstüne taşıyın, klasöre çıkarın. O klasörde Python 3.9+ ve plasma-apply-wallpaperimage ile aşağıdaki komutları kullanın.
 
 ~~~sh

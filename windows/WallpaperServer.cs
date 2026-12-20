@@ -10,7 +10,7 @@ using System.Threading;
 using System.Text;
 
 sealed class WallpaperServer : IDisposable {
-    const int Port=49183;
+    const int Port=47831;
     static string PathFor(string name){ return Path.Combine(Panorama.Root,name); }
     static byte[] Key(string name,Func<byte[]> create) {
         string file=PathFor(name);
@@ -66,23 +66,34 @@ sealed class WallpaperServer : IDisposable {
         for(int n=0;n<count;){int got=s.Read(b,n,count-n);if(got==0)throw new EndOfStreamException();n+=got;}
         return b;
     }
-    public static void Reply(Stream stream,byte[] secret,string file){
+    public static string Reply(Stream stream,byte[] secret,string file){
         byte[] supplied=Read(stream,32);
         int diff=0;for(int i=0;i<32;i++)diff|=supplied[i]^secret[i];
-        if(diff!=0)return;
+        if(diff!=0)return "invalid-token";
         var previous=Read(stream,32);
-        if(!File.Exists(file)){stream.WriteByte(0);return;}
+        if(!File.Exists(file)){stream.WriteByte(0);return "no-image";}
         var data=File.ReadAllBytes(file);
         using(var sha=SHA256.Create()){
             if(Convert.ToBase64String(previous)==Convert.ToBase64String(sha.ComputeHash(data))){
-                stream.WriteByte(0);return;
+                stream.WriteByte(0);return "up-to-date";
             }
         }
         stream.WriteByte(1);
         var size=BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length));
         stream.Write(size,0,4);stream.Write(data,0,data.Length);
+        return "sent";
+    }
+    string lastStatus;
+    DateTime lastUpdate;
+    void Status(string status){
+        var now=DateTime.UtcNow;
+        if(lastStatus==status && (now-lastUpdate).TotalMinutes<1)return;
+        lastStatus=status;lastUpdate=now;
+        try{File.WriteAllText(PathFor("kde-status.txt"),now.ToString("o")+" "+status);}
+        catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void Serve(){
+        Status("listening");
         try{
             while(!stopping){
                 try{
@@ -91,11 +102,11 @@ sealed class WallpaperServer : IDisposable {
                         client.ReceiveTimeout=4000;client.SendTimeout=4000;
                         using(var ssl=new SslStream(client.GetStream(),false)){
                             ssl.AuthenticateAsServer(certificate,false,SslProtocols.Tls12,false);
-                            Reply(ssl,token,Panorama.Laptop);
+                            Status(Reply(ssl,token,Panorama.Laptop));
                         }
                     }
                 }catch(Exception ex){
-                    if(!stopping){System.Diagnostics.Debug.WriteLine(ex);Thread.Sleep(100);}
+                    if(!stopping){Status(ex.GetType().Name);System.Diagnostics.Debug.WriteLine(ex);Thread.Sleep(100);}
                 }
             }
         }finally{certificate.Dispose();}

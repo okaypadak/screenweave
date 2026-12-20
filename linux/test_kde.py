@@ -27,7 +27,7 @@ class ClientTests(unittest.TestCase):
         import base64,hashlib
         with tempfile.TemporaryDirectory() as tmp, patch.object(kde,'ROOT',Path(tmp)), patch.object(kde.socket,'create_connection'),patch.object(kde.ssl,'SSLContext') as tls,patch.object(kde.subprocess,'run') as run:
             cred=base64.b64encode(hashlib.sha256(b"test").digest()).decode()
-            (Path(tmp)/"pair.txt").write_text("localhost\n49183\n"+cred+"\n"+cred)
+            (Path(tmp)/"pair.txt").write_text("localhost\n47831\n"+cred+"\n"+cred)
             sock=tls.return_value.wrap_socket.return_value.__enter__.return_value
             sock.getpeercert.return_value=b"wrong"
             with self.assertRaises(ValueError):
