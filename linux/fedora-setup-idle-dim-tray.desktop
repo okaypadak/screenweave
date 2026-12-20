@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ekran karartma
+Comment=Otomatik ekran karartmasını yönet
+Exec=systemctl --user start fedora-setup-idle-dim-tray.service
+Icon=video-display-brightness
+Categories=Utility;
+Terminal=false

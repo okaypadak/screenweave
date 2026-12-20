@@ -1,0 +1,13 @@
+[Unit]
+Description=Screen dimming controls in the Plasma system tray
+PartOf=graphical-session.target
+After=plasma-plasmashell.service
+
+[Service]
+Type=exec
+ExecStart=%h/.local/libexec/ekran-karartma/idle-dim-tray
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=plasma-workspace-wayland.target
