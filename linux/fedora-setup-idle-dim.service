@@ -1,5 +1,5 @@
 [Unit]
-Description=Dim the built-in screen after 60 seconds on AC power
+Description=ScreenWeave · Dim the built-in screen after 60 seconds on AC power
 PartOf=graphical-session.target
 After=plasma-powerdevil.service
 

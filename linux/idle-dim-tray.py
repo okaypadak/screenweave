@@ -11,7 +11,20 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 
-TITLE = "Ekran karartma"
+TITLE = "ScreenWeave"
+
+
+def screenweave_icon():
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    for path in (data / "icons/hicolor/256x256/apps/screenweave.png",
+                 Path(__file__).resolve().with_name("screenweave.png"),
+                 Path(__file__).resolve().parents[1] / "assets/screenweave.png"):
+        if path.is_file():
+            return QIcon(str(path))
+    return QIcon.fromTheme("screenweave", QIcon.fromTheme("preferences-desktop-display"))
+
+
+
 TRAY_ID = "fedora-setup-idle-dim-tray"
 UNIT = "fedora-setup-idle-dim.service"
 SYSTEMD = "org.freedesktop.systemd1"
@@ -34,7 +47,6 @@ class IdleDimTray:
             ".service"
         ) / "brightness.json"
         self.active = False
-        self.icon_name = None
 
         self.menu = QMenu()
         self.status = self.menu.addAction("")
@@ -48,7 +60,7 @@ class IdleDimTray:
         self.menu.addSeparator()
         self.menu.addAction("Simgeyi kapat", app.quit)
 
-        self.tray = QSystemTrayIcon(app)
+        self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setContextMenu(self.menu)
         self.process = QProcess(app)
         self.process.finished.connect(self.operation_finished)
@@ -76,15 +88,14 @@ class IdleDimTray:
             available = False
             self.active = False
 
-        icon = "video-display-brightness"
         if busy:
             label = "İşlem sürüyor…"
         elif not available:
             label = "Karartma hizmetine ulaşılamıyor"
         elif not self.active:
-            label, icon = "Duraklatıldı", "media-playback-pause"
+            label = "Duraklatıldı"
         elif dimmed:
-            label, icon = "Karartıldı · %10 parlaklık", "brightness-low"
+            label = "Karartıldı · %10 parlaklık"
         elif on_ac:
             label = "Prizde · 60 sn · %10 parlaklık"
         else:
@@ -92,9 +103,6 @@ class IdleDimTray:
 
         self.status.setText(label)
         self.tray.setToolTip(f"{TITLE}\n{label}")
-        if icon != self.icon_name:
-            self.tray.setIcon(QIcon.fromTheme(icon, QIcon.fromTheme("preferences-desktop-display")))
-            self.icon_name = icon
         self.preview.setEnabled(available and on_ac and not dimmed and not busy)
         self.pause.setText("Duraklat" if self.active else "Sürdür")
         self.pause.setEnabled(available and not busy)
@@ -138,7 +146,8 @@ class IdleDimTray:
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName(TRAY_ID)
+    app.setApplicationName(TITLE)
+    app.setWindowIcon(screenweave_icon())
     app.setApplicationDisplayName(TITLE)
     app.setDesktopFileName(TRAY_ID)
     app.setQuitOnLastWindowClosed(False)

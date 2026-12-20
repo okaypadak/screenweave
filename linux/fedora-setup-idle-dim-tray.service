@@ -1,5 +1,5 @@
 [Unit]
-Description=Screen dimming controls in the Plasma system tray
+Description=ScreenWeave · Screen dimming controls in the Plasma system tray
 PartOf=graphical-session.target
 After=plasma-plasmashell.service
 
