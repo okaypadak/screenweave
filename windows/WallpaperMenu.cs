@@ -15,7 +15,8 @@ sealed class WallpaperMenu : IDisposable {
     public static readonly System.Collections.Generic.Dictionary<string,string> Gallery =
         new System.Collections.Generic.Dictionary<string,string> {
             {"aurora","Kuzey Işıkları"}, {"japan","Japon Vadisi"}, {"mars","Kızıl Gezegen"},
-            {"forest","Sisli Şelale"}, {"coast","Akdeniz Kıyısı"}, {"city","Neon Yağmuru"}
+            {"forest","Sisli Şelale"}, {"coast","Akdeniz Kıyısı"}, {"city","Neon Yağmuru"},
+            {"terminal","Boğaz’da Gece Mesaisi"}, {"silicon","Silikon Çekirdek"}, {"fiber","Fiber Akışı"}
         };
 
     public static string Asset(string name){
