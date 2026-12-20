@@ -13,7 +13,7 @@ class ClientTests(unittest.TestCase):
         exe=Path(__file__).resolve().parents[1]/"windows/bin/Tests.exe"
         with tempfile.TemporaryDirectory() as folder:
             subprocess.run([str(exe),folder],check=True)
-            for name in ["aurora","japan","mars","forest","coast","city","terminal","silicon","fiber"]:
+            for name in ["aurora","japan","mars","forest","coast","city","terminal","silicon","fiber","hearth"]:
                 image=Path(folder)/(name+".png")
                 self.assertEqual(kde.receive(FullPacket(image.with_suffix(".png.packet").read_bytes())),image.read_bytes())
 

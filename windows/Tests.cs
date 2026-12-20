@@ -59,7 +59,7 @@ class Tests {
         if(WallpaperMenu.External(System.IO.Path.Combine(Panorama.Root,"A.bmp")) ||
            WallpaperMenu.External(System.IO.Path.Combine(Panorama.Root,"B.bmp")) ||
            !WallpaperMenu.External(WallpaperMenu.Asset("japan")))throw new System.Exception("Wallpaper feedback loop");
-        Check(WallpaperMenu.Gallery.Count,9);
+        Check(WallpaperMenu.Gallery.Count,10);
         foreach(var name in WallpaperMenu.Gallery.Keys){
             using(var img=System.Drawing.Image.FromFile(WallpaperMenu.Asset(name)))
             using(var map=Panorama.Render(img,50,50))
