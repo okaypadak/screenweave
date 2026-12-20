@@ -12,6 +12,12 @@ sealed class WallpaperMenu : IDisposable {
     string previous;
     bool busy;
 
+    public static readonly System.Collections.Generic.Dictionary<string,string> Gallery =
+        new System.Collections.Generic.Dictionary<string,string> {
+            {"aurora","Kuzey Işıkları"}, {"japan","Japon Vadisi"}, {"mars","Kızıl Gezegen"},
+            {"forest","Sisli Şelale"}, {"coast","Akdeniz Kıyısı"}, {"city","Neon Yağmuru"}
+        };
+
     public static string Asset(string name){
         return Path.Combine(Application.StartupPath,"wallpapers",name+".png");
     }
@@ -19,10 +25,10 @@ sealed class WallpaperMenu : IDisposable {
         tray=icon;
         var gallery=new ToolStripMenuItem("Panorama galerisi");
         gallery.DropDown.ImageScalingSize=new Size(120,58);
-        foreach(string name in new[]{"aurora","japan","mars"}){
+        foreach(string name in Gallery.Keys){
             string file=Asset(name);
             if(!File.Exists(file))continue;
-            string label=name=="aurora"?"Kuzey Işıkları":name=="mars"?"Kızıl Gezegen":"Japon Vadisi";
+            string label=Gallery[name];
             using(var img=Image.FromFile(file)){
                 gallery.DropDownItems.Add(label,new Bitmap(img,120,58),delegate{Choose(file);});
             }
