@@ -64,6 +64,7 @@ class Tests {
             using(var img=System.Drawing.Image.FromFile(WallpaperMenu.Asset(name)))
             using(var map=Panorama.Render(img,50,50))
             using(var laptop=map.Clone(Panorama.Bottom,map.PixelFormat)){
+                Check(img.Width,4480);Check(img.Height,2160);
                 Check(laptop.GetPixel(30,0).ToArgb(),map.GetPixel(2590,1080).ToArgb());
                 Check(laptop.GetPixel(1919,1079).ToArgb(),map.GetPixel(4479,2159).ToArgb());
                 if(args.Length==1){

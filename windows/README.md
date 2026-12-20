@@ -24,7 +24,7 @@ Süre 2–30 saniye arasında seçilebilir. Varsayılan süre 5 saniyedir.
 
 ScreenWeave simgesine sağ tıklayıp **Panorama galerisi** üzerinden on hazır resimden birini veya yerel bir görseli seçin. Önizlemedeki kırpma konumunu ayarlayıp **Panoramayı uygula** düğmesine basın.
 
-Üst sırada solda 2560×1080, sağda 1920×1080 Windows ekranı, sağ ekranın tam altında 1920×1080 KDE ekranı bulunmalıdır. Uygulama tek bir 4480×2160 yüzey oluşturur. Windows üstteki şeridi yayarak gösterir. Linux istemcisi yalnızca sağ alt parçayı alır. Hazır görseller bu yüzeye ölçeklenir.
+Üst sırada solda 2560×1080, sağda 1920×1080 Windows ekranı, sağ ekranın tam altında 1920×1080 KDE ekranı bulunmalıdır. Uygulama tek bir 4480×2160 yüzey oluşturur. Windows üstteki şeridi yayarak gösterir. Linux istemcisi yalnızca sağ alt parçayı alır. Galerideki 10 PNG, Real-ESRGAN ile 4 kat büyütüldükten sonra 4480×2160 piksele indirildi. Bu düzende hazır görselleri yeniden büyütmek gerekmez.
 
 **Windows arka planını izle** isteğe bağlıdır. Açıkken Windows'un masaüstü kayıt defterindeki yeni yerel JPG, PNG veya BMP yolunu algılar, ortadan kırpar ve panoramaya dönüştürür. Aynı dosyanın üzerine yazılması, slayt gösterileri ve dinamik temalar desteklenmez. Paylaşım açıksa seçtiğiniz kişisel görsellerin sağ alt kısmı da aktarılır.
 
