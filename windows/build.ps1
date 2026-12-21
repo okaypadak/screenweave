@@ -7,10 +7,8 @@ if (!(Test-Path -LiteralPath $compiler)) {
 Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Path bin -Force | Out-Null
-    Copy-Item -Path ..\assets\screenweave.png,..\linux\idle-dim-tray.py,..\linux\fedora-setup-idle-dim-tray.desktop -Destination bin -Force
-    Copy-Item -Path ..\linux\kde.py -Destination bin -Force
     Copy-Item -Path wallpapers -Destination bin -Recurse -Force
-    $sources = @('Dimmer.cs','Panorama.cs','WallpaperServer.cs','WallpaperMenu.cs','/r:System.Security.dll','/r:System.IO.Compression.FileSystem.dll')
+    $sources = @('Dimmer.cs','Panorama.cs','WallpaperServer.cs','WallpaperMenu.cs','MouseSharing.cs','DisplayModes.cs','DisplayLayout.cs','SharedVirtualPointer.cs','LayoutSync.cs','MouseProtocol.cs','MouseInput.cs','MouseSession.cs','WindowsMouseCapture.cs','WindowsCaptureSession.cs','PairedConnection.cs','/r:System.Security.dll','/r:System.Web.Extensions.dll')
     & $compiler /nologo /codepage:65001 /optimize+ /target:winexe /win32icon:..\assets\screenweave.ico /out:bin\ScreenWeave.exe @sources
     if ($LASTEXITCODE) { throw 'Build failed' }
     & $compiler /nologo /codepage:65001 /main:Tests /out:bin\Tests.exe @sources Tests.cs

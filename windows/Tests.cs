@@ -1,8 +1,178 @@
 class Tests {
+    sealed class DuplexStream : System.IO.Stream {
+        readonly System.IO.MemoryStream input;
+        public readonly System.IO.MemoryStream Output = new System.IO.MemoryStream();
+        public DuplexStream(byte[] data) { input=new System.IO.MemoryStream(data); }
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return true; } }
+        public override long Length { get { throw new System.NotSupportedException(); } }
+        public override long Position { get { throw new System.NotSupportedException(); } set { throw new System.NotSupportedException(); } }
+        public override void Flush() {}
+        public override int Read(byte[] b,int o,int c) { return input.Read(b,o,c); }
+        public override void Write(byte[] b,int o,int c) { Output.Write(b,o,c); }
+        public override long Seek(long o,System.IO.SeekOrigin s) { throw new System.NotSupportedException(); }
+        public override void SetLength(long v) { throw new System.NotSupportedException(); }
+    }
+    sealed class TestSink : System.IDisposable {
+        public bool Closed;
+        public void Dispose() { Closed = true; }
+    }
     static void Check(double value, double expected) {
         if (System.Math.Abs(value-expected)>0.00001) throw new System.Exception("Unexpected opacity");
     }
     static void Main(string[] args) {
+        var layout=new System.Collections.Generic.List<DisplayLayout.Display>{
+            new DisplayLayout.Display{device="windows",id="win",x=0,y=0,width=100,height=100,native_x=-100,native_y=0},
+            new DisplayLayout.Display{device="linux",id="linux",x=100,y=25,width=80,height=50,native_x=0,native_y=0}
+        };
+        var serialized=DisplayLayout.Serialize(layout);
+        if(args.Length==1 && args[0]=="--layout-json"){
+            System.Console.WriteLine(System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(serialized)));return;
+        }
+        var restored=DisplayLayout.Deserialize(serialized);
+        var transitions=DisplayLayout.Transitions(restored);
+        if(transitions.Count!=1 || transitions[0].edge!="right" || transitions[0].start!=25 || transitions[0].end!=75)
+            throw new System.Exception("Display layout transition failed");
+        var vptr=new SharedVirtualPointer(restored,new System.Drawing.Point(5,10));
+        System.Drawing.Point winReturn;
+        if(vptr.Move(-10,0,false,out winReturn) || vptr.LinuxPoint.X!=0 || vptr.LinuxPoint.Y!=10)
+            throw new System.Exception("Virtual pointer returned while button held or did not clamp");
+        if(!vptr.Move(-1,0,true,out winReturn) || winReturn.X!=-2 || winReturn.Y!=35)
+            throw new System.Exception("Virtual pointer return coordinate mismatch");
+        var multiLinux=new System.Collections.Generic.List<DisplayLayout.Display>{
+            new DisplayLayout.Display{device="windows",id="win",x=0,y=0,width=100,height=100,native_x=0,native_y=0},
+            new DisplayLayout.Display{device="linux",id="l1",x=100,y=0,width=100,height=100,native_x=0,native_y=0},
+            new DisplayLayout.Display{device="linux",id="l2",x=200,y=0,width=100,height=100,native_x=100,native_y=0}
+        };
+        var multiPtr=new SharedVirtualPointer(multiLinux,new System.Drawing.Point(95,40));
+        if(multiPtr.Move(15,0,true,out winReturn) || multiPtr.LinuxPoint.X!=110 || multiPtr.LinuxPoint.Y!=40)
+            throw new System.Exception("Virtual pointer failed to cross between Linux monitors");
+        if(!multiPtr.Move(-120,0,true,out winReturn) || winReturn.X!=98 || winReturn.Y!=40)
+            throw new System.Exception("Virtual pointer failed to return across Linux monitors");
+        restored[1].x=99;
+        try { DisplayLayout.Validate(restored);throw new System.Exception("Overlapping screens accepted"); }
+        catch(System.ArgumentException){}
+        if(args.Length==1 && args[0]=="--linux-displays-stdin") {
+            byte[] data=System.Convert.FromBase64String(System.Console.In.ReadToEnd().Trim());
+            using(var input=new System.IO.MemoryStream(data)) {
+                var screens=PairedConnection.ReadDisplays(input);
+                if(screens.Count!=1 || screens[0].Id!="Ekran" || screens[0].X!=-20 || screens[0].Width!=1920)
+                    throw new System.Exception("Linux display packet mismatch");
+            }
+            return;
+        }
+        var mouseEvent = new MouseProtocol.Event(MouseProtocol.Relative,-32767,1234,0);
+        var mouseBytes = MouseProtocol.Encode(mouseEvent);
+        var decodedMouse = MouseProtocol.Decode(mouseBytes);
+        if (decodedMouse.Kind != mouseEvent.Kind || decodedMouse.X != mouseEvent.X || decodedMouse.Y != mouseEvent.Y)
+            throw new System.Exception("Mouse protocol round trip failed");
+        if (args.Length == 1 && args[0] == "--mouse-protocol") {
+            System.Console.WriteLine(System.Convert.ToBase64String(mouseBytes));
+            return;
+        }
+        try { MouseProtocol.Decode(new byte[13]); throw new System.Exception("Invalid mouse event accepted"); }
+        catch (System.ArgumentException) { }
+        System.Drawing.Point crossing;
+        var bounds=new System.Drawing.Rectangle(-100,10,100,50);
+        if(!MouseInput.Crosses(bounds,new System.Drawing.Point(-98,35),-5,2,1,-100,10,59,out crossing) || crossing.X!=-100 || crossing.Y!=37)
+            throw new System.Exception("Mouse return transition failed");
+        if(MouseInput.Crosses(bounds,new System.Drawing.Point(-98,35),5,0,1,-100,10,59,out crossing) ||
+           MouseInput.Crosses(bounds,new System.Drawing.Point(-98,35),-5,0,1,-100,40,59,out crossing))
+            throw new System.Exception("Invalid mouse return transition");
+        var captured=WindowsMouseCapture.Translate(0,0x0401,unchecked((ushort)(short)-120),40000,-2);
+        if(captured.Count!=4 || captured[0].X!=32767 || captured[1].X!=7233 || captured[2].Kind!=MouseProtocol.Button ||
+           captured[2].X!=1 || captured[2].Y!=1 || captured[3].Kind!=MouseProtocol.Wheel || captured[3].Y!=-120)
+            throw new System.Exception("Raw mouse conversion failed");
+        try { WindowsMouseCapture.Translate(1,0,0,0,0); throw new System.Exception("Absolute raw input accepted"); }
+        catch(System.NotSupportedException) { }
+        var secretMouse = new byte[32]; secretMouse[0]=99;
+        var invalidLayoutRequest=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.LayoutPut.v1........");
+        var invalidLayoutPacket=new byte[68];System.Buffer.BlockCopy(secretMouse,0,invalidLayoutPacket,0,32);System.Buffer.BlockCopy(invalidLayoutRequest,0,invalidLayoutPacket,32,32);
+        using(var duplex=new DuplexStream(invalidLayoutPacket)){
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="layout-rejected" || duplex.Output.ToArray()[0]!=0)
+                throw new System.Exception("Invalid layout was not rejected");
+        }
+        var captureRequest=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v1..........");
+        var capturePacket=new byte[64];System.Buffer.BlockCopy(secretMouse,0,capturePacket,0,32);System.Buffer.BlockCopy(captureRequest,0,capturePacket,32,32);
+        using(var duplex=new DuplexStream(capturePacket)){
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="capture-disabled" || duplex.Output.ToArray()[0]!=0)
+                throw new System.Exception("Capture opt-in failed");
+        }
+        var captureV2Request=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v2..........");
+        var badJson=System.Text.Encoding.UTF8.GetBytes("{invalid");
+        var badV2Packet=new byte[68+badJson.Length];
+        System.Buffer.BlockCopy(secretMouse,0,badV2Packet,0,32);
+        System.Buffer.BlockCopy(captureV2Request,0,badV2Packet,32,32);
+        System.Buffer.BlockCopy(System.BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(badJson.Length)),0,badV2Packet,64,4);
+        System.Buffer.BlockCopy(badJson,0,badV2Packet,68,badJson.Length);
+        using(var duplex=new DuplexStream(badV2Packet)){
+            bool invoked=false;
+            var status=WallpaperServer.Reply(duplex,secretMouse,"unused",null,null,delegate(System.IO.Stream s,System.Collections.Generic.List<DisplayLayout.Display> l){invoked=true;});
+            if(invoked || status!="capture-invalid-layout" || duplex.Output.ToArray()[0]!=0)
+                throw new System.Exception("Malformed Capture.v2 layout was not rejected");
+        }
+        using(var duplex=new DuplexStream(capturePacket)){
+            bool invoked=false;
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused",null,delegate(System.IO.Stream s){invoked=true;s.WriteByte(4);})!="capture-ended" || !invoked)
+                throw new System.Exception("Capture request failed");
+        }
+        var displayRequest = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Displays.v1.........");
+        var displayPacket = new byte[64]; System.Buffer.BlockCopy(secretMouse,0,displayPacket,0,32); System.Buffer.BlockCopy(displayRequest,0,displayPacket,32,32);
+        using(var duplex = new DuplexStream(displayPacket)) {
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="displays-sent")throw new System.Exception("Display request failed");
+            var response=duplex.Output.ToArray();
+            if(response.Length<7 || response[0]!=3)throw new System.Exception("Display packet malformed");
+            if(args.Length==1 && args[0]=="--display-packet") { System.Console.WriteLine(System.Convert.ToBase64String(response));return; }
+        }
+        var requestMouse = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Mouse.v1............");
+        var request = new byte[64]; System.Buffer.BlockCopy(secretMouse,0,request,0,32); System.Buffer.BlockCopy(requestMouse,0,request,32,32);
+        using(var duplex = new DuplexStream(request)) {
+            bool invoked=false;
+            var status=WallpaperServer.Reply(duplex,secretMouse,"unused",delegate(System.IO.Stream s) { invoked=true;s.WriteByte(2); });
+            if(!invoked || status!="mouse-ended" || duplex.Output.ToArray()[0]!=2)throw new System.Exception("Mouse request rejected");
+        }
+        using(var duplex = new DuplexStream(request)) {
+            var status=WallpaperServer.Reply(duplex,secretMouse,"unused");
+            if(status!="mouse-disabled" || duplex.Output.ToArray()[0]!=0)throw new System.Exception("Mouse opt-in failed");
+        }
+        request[0]=0;
+        using(var duplex = new DuplexStream(request)) {
+            bool invoked=false;
+            var status=WallpaperServer.Reply(duplex,secretMouse,"unused",delegate(System.IO.Stream s){invoked=true;});
+            if(invoked || status!="invalid-token")throw new System.Exception("Unauthenticated mouse request accepted");
+        }
+        var sink = new TestSink(); int received = 0;
+        using (var stream = new System.IO.MemoryStream(mouseBytes))
+            MouseSession.Receive(stream, delegate(MouseProtocol.Event e) { received++; Check(e.X,-32767); }, sink);
+        if (!sink.Closed || received != 1) throw new System.Exception("Mouse session cleanup failed");
+        sink = new TestSink();
+        try {
+            using (var stream = new System.IO.MemoryStream(new byte[3]))
+                MouseSession.Receive(stream, delegate(MouseProtocol.Event e) {}, sink);
+            throw new System.Exception("Truncated mouse packet accepted");
+        } catch (System.IO.EndOfStreamException) {
+            if (!sink.Closed) throw new System.Exception("Mouse sink not closed");
+        }
+        Check(System.Runtime.InteropServices.Marshal.SizeOf(typeof(DisplayModes.Mode)),220);
+        foreach (var screen in System.Windows.Forms.Screen.AllScreens) {
+            var current = DisplayModes.Current(screen.DeviceName);
+            if (current.width <= 0 || current.height <= 0 || DisplayModes.Available(screen.DeviceName).Count == 0)
+                throw new System.Exception("Unable to enumerate display modes");
+        }
+        var pin=new byte[32];pin[0]=1;
+        var token=new byte[32];token[31]=255;
+        var pairing=WallpaperServer.FormatPairing(System.Net.IPAddress.Loopback,pin,token);
+        if(pairing!="127.0.0.1\r\n47831\r\n"+System.Convert.ToBase64String(pin)+"\r\n"+
+            System.Convert.ToBase64String(token)+"\r\n")throw new System.Exception("Invalid pair.txt format");
+        var parsed=PairedConnection.Parse(pairing);
+        if(!parsed.Address.Equals(System.Net.IPAddress.Loopback) || parsed.Port!=47831 ||
+           !PairedConnection.MatchesPin(parsed.Pin,pin) || parsed.Token[31]!=255)
+            throw new System.Exception("Paired connection parsing failed");
+        pin[0]=2;
+        if(PairedConnection.MatchesPin(parsed.Pin,pin))throw new System.Exception("Mismatched certificate pin accepted");
+        try {PairedConnection.Parse("0.0.0.0\n47831\nx\ny\n");throw new System.Exception("Invalid pairing accepted");}
+        catch(System.ArgumentException){}
         Check(DimPolicy.Opacity(59999,0,true,false),0);
         Check(DimPolicy.Opacity(60000,0,true,false),0);
         Check(DimPolicy.Opacity(60500,0,true,false),0.40);

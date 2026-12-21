@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -51,9 +50,16 @@ sealed class WallpaperMenu : IDisposable {
         previous=Current();
         poll.Tick+=Check;
         if(watch.Checked)poll.Start();
-        menu.Items.Add("KDE eşleştirme paketi oluştur…",null,delegate{
-            if(sharing()){MessageBox.Show("Önce KDE paylaşımını kapat.");return;}
-            try{Pair();}catch(Exception e){MessageBox.Show(e.Message,"ScreenWeave");}
+        menu.Items.Add("KDE eşleştirme bilgilerini kopyala",null,delegate{
+            try{
+                if(!WallpaperServer.Configured && !Configure())return;
+                Clipboard.SetText(WallpaperServer.PairingText(),TextDataFormat.UnicodeText);
+                tray.ShowBalloonTip(3000,"ScreenWeave","Eşleştirme bilgileri kopyalandı. Yalnızca kendi KDE cihazına yapıştır.",ToolTipIcon.Info);
+            }catch(Exception e){MessageBox.Show("Kopyalanamadı. "+e.Message,"ScreenWeave");}
+        });
+        menu.Items.Add("KDE ağ ayarları…",null,delegate{
+            if(sharing()){MessageBox.Show("Adresleri değiştirmek için önce KDE paylaşımını kapat.","ScreenWeave");return;}
+            try{Configure();}catch(Exception e){MessageBox.Show(e.Message,"ScreenWeave");}
         });
     }
     void Choose(string file){
@@ -88,28 +94,15 @@ sealed class WallpaperMenu : IDisposable {
         f.Controls.Add(new Label{Text=title,Left=16,Top=y+3,Width=110});
         f.Controls.Add(box);return box;
     }
-    static void Pair(){
-        using(var form=new Form{Text="KDE eşleştirme",ClientSize=new Size(330,146),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false})
-        using(var save=new SaveFileDialog{Filter="ZIP|*.zip",FileName="ScreenWeave-KDE.zip"}){
+    static bool Configure(){
+        using(var form=new Form{Text="KDE ağ ayarları",ClientSize=new Size(330,146),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
             var local=Address(form,"Windows IPv4","bind.txt","192.168.1.2",18);
             var peer=Address(form,"Linux IPv4","peer.txt","192.168.1.5",55);
-            var ok=new Button{Text="Paketi kaydet…",Bounds=new Rectangle(130,94,180,32),DialogResult=DialogResult.OK};
+            var ok=new Button{Text="Kaydet",Bounds=new Rectangle(130,94,180,32),DialogResult=DialogResult.OK};
             form.Controls.Add(ok);form.AcceptButton=ok;
-            if(form.ShowDialog()!=DialogResult.OK||save.ShowDialog()!=DialogResult.OK)return;
-            Export(local.Text.Trim(),peer.Text.Trim(),save.FileName);
-            MessageBox.Show("ZIP dosyasını yalnızca kendi dizüstüne aktar. İçinde özel eşleştirme anahtarı var.\nKDE'de klasöre çıkarıp python3 kde.py --install çalıştır.","ScreenWeave");
-        }
-    }
-    public static void Export(string local,string peer,string target){
-        string folder=Path.Combine(Panorama.Root,Guid.NewGuid().ToString("N"));
-        string zip=folder+".zip";
-        try{
-            WallpaperServer.Package(local,peer,folder);
-            ZipFile.CreateFromDirectory(folder,zip);
-            File.Copy(zip,target,true);
-        }finally{
-            if(Directory.Exists(folder))Directory.Delete(folder,true);
-            File.Delete(zip);
+            if(form.ShowDialog()!=DialogResult.OK)return false;
+            WallpaperServer.Configure(local.Text.Trim(),peer.Text.Trim());
+            return true;
         }
     }
     public void Dispose(){poll.Dispose();}

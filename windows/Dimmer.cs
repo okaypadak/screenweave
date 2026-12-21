@@ -60,6 +60,7 @@ sealed class Dimmer : ApplicationContext {
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly NotifyIcon tray = new NotifyIcon();
+    readonly Control dispatcher = new Control();
     readonly ToolStripMenuItem pause = new ToolStripMenuItem("Duraklat");
     readonly ToolStripMenuItem startup = new ToolStripMenuItem("Oturum açınca başlat");
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -91,9 +92,26 @@ sealed class Dimmer : ApplicationContext {
         menu.Items.Add(pause);
         menu.Items.Add(new ToolStripSeparator());
         wallpaper=new WallpaperMenu(menu,tray,delegate{return server!=null;});
+        menu.Items.Add("Fare paylaşımı", null, delegate { MouseSharing.Open(); });
+        var mouseReceive=new ToolStripMenuItem("Deneysel: Linux'tan fare kontrolüne izin ver");
+        mouseReceive.Click+=delegate {
+            if(server==null){MessageBox.Show("Önce KDE ile paylaş seçeneğini açın.",Name);return;}
+            server.MouseEnabled=!server.MouseEnabled;
+            mouseReceive.Checked=server.MouseEnabled;
+        };
+        menu.Items.Add(mouseReceive);
+        var mouseSend=new ToolStripMenuItem("Deneysel: Windows faresinin Linux'a gönderimine izin ver");
+        mouseSend.Click+=delegate {
+            if(server==null){MessageBox.Show("Önce KDE ile paylaş seçeneğini açın.",Name);return;}
+            server.CaptureEnabled=!server.CaptureEnabled;
+            mouseSend.Checked=server.CaptureEnabled;
+        };
+        menu.Items.Add(mouseSend);
+        dispatcher.CreateControl();
+        var dispatcherHandle=dispatcher.Handle;
         var share=new ToolStripMenuItem("KDE ile paylaş");
         Action enable=delegate{
-            var candidate=new WallpaperServer();
+            var candidate=new WallpaperServer(dispatcher);
             try{
                 candidate.Start();
                 server=candidate;
@@ -110,7 +128,7 @@ sealed class Dimmer : ApplicationContext {
                 if(server!=null)System.IO.File.WriteAllText(active,"1");
             }else{
                 System.IO.File.Delete(active);
-                server.Dispose();server=null;share.Checked=false;
+                server.Dispose();server=null;share.Checked=false;mouseReceive.Checked=false;mouseSend.Checked=false;
             }
         };
         menu.Items.Add(share);
@@ -181,15 +199,11 @@ sealed class Dimmer : ApplicationContext {
             if(wallpaper!=null)wallpaper.Dispose();
             tray.Dispose();
             menu.Dispose();
+            dispatcher.Dispose();
         }
         base.Dispose(disposing);
     }
     [STAThread] static void Main(string[] args) {
-        if(args.Length==4 && args[0]=="--package"){
-            try{WallpaperMenu.Export(args[1],args[2],args[3]);}
-            catch(Exception){Environment.ExitCode=1;}
-            return;
-        }
         int seconds = DimPolicy.PreviewSeconds(args);
         if (seconds < 0) {
             MessageBox.Show("Kullanım: ScreenWeave.exe --test [2-30 saniye]", Name);
