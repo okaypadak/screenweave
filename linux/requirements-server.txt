@@ -1,0 +1,2 @@
+# Required only when this device acts as a ScreenWeave TLS server.
+cryptography>=41
