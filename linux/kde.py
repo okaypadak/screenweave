@@ -64,6 +64,11 @@ def install():
         if src!=ROOT/name:
             shutil.copyfile(src,ROOT/name)
         (ROOT/name).chmod(0o600)
+    for name in ("mouse-sharing-gtk.py", "screen_layout.py", "layout_config.py", "layout_editor.py", "layout_sync.py", "kde_displays.py", "remote_displays.py", "server_identity.py", "mouse_server.py", "mouse_protocol.py", "mouse_session.py", "mouse_client.py", "capture_receiver.py", "ei_mouse_forwarder.py", "capture_coordinator.py", "capture_runtime.py", "portal_pointer.py", "portal_session.py"):
+        src = Path(__file__).resolve().with_name(name)
+        if src != ROOT/name:
+            shutil.copyfile(src, ROOT/name)
+        (ROOT/name).chmod(0o600)
     data=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")
     source=Path(__file__).resolve().parent
     icon=source/"screenweave.png"
@@ -72,6 +77,15 @@ def install():
     destination=data/"icons/hicolor/256x256/apps/screenweave.png"
     destination.parent.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(icon,destination)
+    helper=Path.home()/".local/libexec/ekran-karartma/idle-dim"
+    if helper.is_file() and not helper.is_symlink():
+        backup=helper.with_name("idle-dim.pre-screenweave")
+        if not backup.exists():
+            shutil.copy2(helper,backup)
+        update=helper.with_name("idle-dim.screenweave-new")
+        shutil.copyfile(source/"idle-dim.py",update)
+        update.chmod(0o755)
+        update.replace(helper)
     tray=Path.home()/".local/libexec/ekran-karartma/idle-dim-tray"
     if tray.is_file() and not tray.is_symlink():
         backup=tray.with_name("idle-dim-tray.pre-screenweave")

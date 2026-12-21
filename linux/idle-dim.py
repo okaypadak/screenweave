@@ -51,7 +51,7 @@ def begin_dimming(bus, state_file):
         return False
 
     previous = int(props["Brightness"])
-    target = min(previous, max(1, int(props["MaxBrightness"]) // 10))
+    target = min(previous, max(1, int(props["MaxBrightness"]) // 100))
     keyboard = interface(bus, owner, KEYBOARD_PATH, KEYBOARD)
     previous_keyboard = int(keyboard.keyboardBrightness(timeout=3))
     state = {

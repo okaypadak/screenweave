@@ -58,6 +58,7 @@ class IdleDimTray:
         self.autostart.setCheckable(True)
         self.autostart.triggered.connect(self.set_autostart)
         self.menu.addSeparator()
+        self.menu.addAction("Fare paylaşımı", self.open_mouse_sharing)
         self.menu.addAction("Simgeyi kapat", app.quit)
 
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
@@ -95,9 +96,9 @@ class IdleDimTray:
         elif not self.active:
             label = "Duraklatıldı"
         elif dimmed:
-            label = "Karartıldı · %10 parlaklık"
+            label = "Karartıldı · %1 parlaklık"
         elif on_ac:
-            label = "Prizde · 60 sn · %10 parlaklık"
+            label = "Prizde · 60 sn · %1 parlaklık"
         else:
             label = "Pilde · Beklemede"
 
@@ -113,6 +114,15 @@ class IdleDimTray:
         if self.process.state() == QProcess.ProcessState.NotRunning:
             self.process.start(program, arguments)
             self.refresh()
+
+    def open_mouse_sharing(self):
+        script = Path.home() / ".local/share/ekran-karart/mouse-sharing-gtk.py"
+        if not script.is_file():
+            self.notify_error("Fare paylaşımı arayüzü kurulu değil.")
+            return
+        started, _pid = QProcess.startDetached(sys.executable, [str(script)])
+        if not started:
+            self.notify_error("Fare paylaşımı arayüzü açılamadı.")
 
     def toggle_dimming(self):
         self.run("/usr/bin/systemctl", ["--user", "stop" if self.active else "start", UNIT])
