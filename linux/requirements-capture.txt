@@ -1,0 +1,3 @@
+# Experimental InputCapture portal integration; native libei and PyGObject
+# must also be provided by the Linux distribution.
+python-libei==0.8.6
