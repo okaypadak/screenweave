@@ -12,6 +12,7 @@ class Types:
     DISCONNECT = 4
     DEVICE_PAUSED = 5
     DEVICE_REMOVED = 6
+    KEYBOARD_KEY = 7
 
 
 class ForwarderTests(unittest.TestCase):
@@ -49,6 +50,19 @@ class ForwarderTests(unittest.TestCase):
             self.forwarder.close()
         self.client.close.assert_called_once()
         self.assertFalse(self.forwarder.active)
+
+    def test_keyboard_events_and_disconnect_release(self):
+        self.forwarder.handle(Obj(event_type=Types.KEYBOARD_KEY, keyboard_event=Obj(key=30, is_press=True)))
+        self.forwarder.handle(Obj(event_type=Types.KEYBOARD_KEY, keyboard_event=Obj(key=30, is_press=False)))
+        self.forwarder.handle(Obj(event_type=Types.KEYBOARD_KEY, keyboard_event=Obj(key=29, is_press=True)))
+        self.forwarder.handle(Obj(event_type=Types.DISCONNECT))
+        self.assertEqual(self.client.send.call_args_list, [
+            call((p.KEY, 30, 1, 0)),
+            call((p.KEY, 30, 0, 0)),
+            call((p.KEY, 29, 1, 0)),
+            call((p.RELEASE_ALL, 0, 0, 0)),
+        ])
+        self.assertFalse(self.forwarder.keys)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,8 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
     }
     [StructLayout(LayoutKind.Sequential)]
     struct HookMouse { public int x, y; public uint data, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct HookKey { public uint vk, scan, flags, time; public IntPtr extra; }
     delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
     [DllImport("user32.dll", SetLastError=true)] static extern bool RegisterRawInputDevices(RawDevice[] devices, uint count, uint size);
     [DllImport("user32.dll", SetLastError=true)] static extern uint GetRawInputData(IntPtr raw, uint command, IntPtr data, ref uint size, uint headerSize);
@@ -33,13 +35,16 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll", SetLastError=true)] static extern bool SetCursorPos(int x,int y);
-    const int WmInput=0x00ff, WhMouseLl=14;
+    const int WmInput=0x00ff, WhKeyboardLl=13, WhMouseLl=14;
+    const int WmKeyDown=0x0100, WmKeyUp=0x0101, WmSysKeyDown=0x0104, WmSysKeyUp=0x0105;
     const uint RidInput=0x10000003, RidevInputSink=0x100, RidevRemove=1;
     readonly Action<MouseProtocol.Event> enqueue;
     readonly Action<Exception> failure;
     readonly int owner = Thread.CurrentThread.ManagedThreadId;
     readonly HookProc hookCallback;
+    readonly HookProc keyHookCallback;
     IntPtr hook;
+    IntPtr keyHook;
     bool forwarding, registered, disposed;
     Func<Point,int,int,Point?> edgeProbe;
     Action onActivated;
@@ -47,6 +52,7 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
     List<DisplayLayout.Display> layout;
     SharedVirtualPointer virtualPointer;
     readonly HashSet<int> forwardedButtons=new HashSet<int>();
+    readonly HashSet<int> forwardedKeys=new HashSet<int>();
     long lastTransitionTicks;
     const long HandoffGraceMs=150;
     static bool ElapsedMs(long sinceTicks,long thresholdMs) {
@@ -56,7 +62,7 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
 
     public WindowsMouseCapture(Action<MouseProtocol.Event> enqueueEvent, Action<Exception> onFailure) {
         if(enqueueEvent==null || onFailure==null)throw new ArgumentNullException();
-        enqueue=enqueueEvent;failure=onFailure;hookCallback=Hook;
+        enqueue=enqueueEvent;failure=onFailure;hookCallback=Hook;keyHookCallback=KeyboardHook;
         try {
             CreateHandle(new CreateParams { Caption="ScreenWeave raw mouse", Parent=new IntPtr(-3) });
             var devices=new[]{new RawDevice { usagePage=1, usage=2, flags=RidevInputSink, target=Handle }};
@@ -64,6 +70,8 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
             registered=true;
             hook=SetWindowsHookEx(WhMouseLl,hookCallback,IntPtr.Zero,0);
             if(hook==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
+            keyHook=SetWindowsHookEx(WhKeyboardLl,keyHookCallback,IntPtr.Zero,0);
+            if(keyHook==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
         } catch { Dispose();throw; }
     }
     void CheckThread() { if(Thread.CurrentThread.ManagedThreadId!=owner)throw new InvalidOperationException("Fare yakalama aynı UI iş parçacığında yönetilmelidir."); }
@@ -88,7 +96,34 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
         if(!forwarding)return;
         forwarding=false;
         forwardedButtons.Clear();
+        forwardedKeys.Clear();
         enqueue(new MouseProtocol.Event(MouseProtocol.ReleaseAll,0,0,0));
+    }
+    IntPtr KeyboardHook(int code, IntPtr message, IntPtr data) {
+        if(code>=0 && forwarding){
+            var key=(HookKey)Marshal.PtrToStructure(data,typeof(HookKey));
+            // Do not intercept events injected by ScreenWeave or other apps.
+            if((key.flags&0x10)==0){
+                int msg=message.ToInt32();
+                bool isDown=(msg==WmKeyDown || msg==WmSysKeyDown);
+                bool isUp=(msg==WmKeyUp || msg==WmSysKeyUp);
+                if(isDown || isUp){
+                    bool extended=(key.flags&0x01)!=0;
+                    int evdev;
+                    if(KeyMap.TryToEvdev(key.scan,extended,out evdev)){
+                        if(isDown)forwardedKeys.Add(evdev);else forwardedKeys.Remove(evdev);
+                        try {
+                            enqueue(new MouseProtocol.Event(MouseProtocol.Key,evdev,isDown?1:0,0));
+                        } catch(Exception error) {
+                            WallpaperServer.Log("capture-key-error "+error.GetType().Name+": "+error.Message);
+                            forwarding=false;edgeProbe=null;try{failure(error);}catch{}
+                        }
+                        return new IntPtr(1);
+                    }
+                }
+            }
+        }
+        return CallNextHookEx(keyHook,code,message,data);
     }
     IntPtr Hook(int code, IntPtr message, IntPtr data) {
         if(code>=0 && forwarding){
@@ -188,6 +223,7 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
         try { if(forwarding)EndForwarding(); }
         finally {
             disposed=true;forwarding=false;
+            if(keyHook!=IntPtr.Zero){UnhookWindowsHookEx(keyHook);keyHook=IntPtr.Zero;}
             if(hook!=IntPtr.Zero){UnhookWindowsHookEx(hook);hook=IntPtr.Zero;}
             if(registered){RegisterRawInputDevices(new[]{new RawDevice { usagePage=1, usage=2, flags=RidevRemove }},1,(uint)Marshal.SizeOf(typeof(RawDevice)));registered=false;}
             if(Handle!=IntPtr.Zero)DestroyHandle();

@@ -73,6 +73,26 @@ class Tests {
         }
         try { MouseProtocol.Decode(new byte[13]); throw new System.Exception("Invalid mouse event accepted"); }
         catch (System.ArgumentException) { }
+        var keyEvent = new MouseProtocol.Event(MouseProtocol.Key, 30, 1, 0);
+        var keyBytes = MouseProtocol.Encode(keyEvent);
+        var decodedKey = MouseProtocol.Decode(keyBytes);
+        if (decodedKey.Kind != MouseProtocol.Key || decodedKey.X != 30 || decodedKey.Y != 1 || decodedKey.Value != 0)
+            throw new System.Exception("Key protocol round trip failed");
+        try { MouseProtocol.Encode(new MouseProtocol.Event(MouseProtocol.Key, 0, 1, 0)); throw new System.Exception("Invalid keycode accepted"); }
+        catch (System.ArgumentException) { }
+        try { MouseProtocol.Encode(new MouseProtocol.Event(MouseProtocol.Key, 30, 2, 0)); throw new System.Exception("Invalid key state accepted"); }
+        catch (System.ArgumentException) { }
+        int evdevOut;
+        KeyMap.ScanCode scanOut;
+        if (!KeyMap.TryToEvdev(0x1E, false, out evdevOut) || evdevOut != 30 ||
+            !KeyMap.TryToScanCode(30, out scanOut) || scanOut.Code != 0x1E || scanOut.Extended)
+            throw new System.Exception("KeyMap regular key round trip failed");
+        if (!KeyMap.TryToEvdev(0x4B, true, out evdevOut) || evdevOut != 105 ||
+            !KeyMap.TryToScanCode(105, out scanOut) || scanOut.Code != 0x4B || !scanOut.Extended)
+            throw new System.Exception("KeyMap extended key round trip failed");
+        if (!KeyMap.TryToEvdev(0x38, true, out evdevOut) || evdevOut != 100 ||
+            KeyMap.TryToEvdev(0x21D, false, out evdevOut))
+            throw new System.Exception("KeyMap AltGr handling failed");
         System.Drawing.Point crossing;
         var bounds=new System.Drawing.Rectangle(-100,10,100,50);
         if(!MouseInput.Crosses(bounds,new System.Drawing.Point(-98,35),-5,2,1,-100,10,59,out crossing) || crossing.X!=-100 || crossing.Y!=37)

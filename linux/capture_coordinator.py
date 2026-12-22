@@ -54,9 +54,13 @@ class CaptureCoordinator:
             return
         kind, types = event.event_type, self.ei.EventType
         if kind == types.SEAT_ADDED:
-            event.seat.bind((self.ei.DeviceCapability.POINTER,
-                             self.ei.DeviceCapability.BUTTON,
-                             self.ei.DeviceCapability.SCROLL))
+            capabilities = (self.ei.DeviceCapability.POINTER,
+                            self.ei.DeviceCapability.BUTTON,
+                            self.ei.DeviceCapability.SCROLL)
+            keyboard = getattr(self.ei.DeviceCapability, "KEYBOARD", None)
+            if keyboard is not None:
+                capabilities = capabilities + (keyboard,)
+            event.seat.bind(capabilities)
         elif kind == types.DEVICE_START_EMULATING:
             self.sequences[event.device] = int(event.emulating_sequence)
         elif kind in (types.DEVICE_STOP_EMULATING, types.DEVICE_REMOVED, types.DEVICE_PAUSED):

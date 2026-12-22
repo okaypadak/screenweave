@@ -10,10 +10,12 @@ BUTTONS = {1: 0x110, 2: 0x111, 3: 0x112, 4: 0x113, 5: 0x114}
 
 
 class PortalPointer:
-    def __init__(self, proxy, session, streams=()):
+    def __init__(self, proxy, session, streams=(), keyboard=True):
         self.proxy = proxy
         self.session = session
+        self.keyboard = bool(keyboard)
         self.pressed = set()
+        self.pressed_keys = set()
         self.wheel_x = self.wheel_y = 0
         self.closed = False
         self.streams = []
@@ -66,6 +68,14 @@ class PortalPointer:
                 if steps:
                     self._call("NotifyPointerAxisDiscrete", "oa{sv}ui", axis, sign * steps)
                     setattr(self, attr, total - steps * 120)
+        elif kind == protocol.KEY:
+            if not self.keyboard:
+                return
+            self._call("NotifyKeyboardKeycode", "oa{sv}iu", x, y)
+            if y:
+                self.pressed_keys.add(x)
+            else:
+                self.pressed_keys.discard(x)
         elif kind == protocol.RELEASE_ALL:
             self.release()
         elif kind == protocol.HEARTBEAT:
@@ -75,6 +85,10 @@ class PortalPointer:
         for button in list(self.pressed):
             self._call("NotifyPointerButton", "oa{sv}iu", BUTTONS[button], 0)
             self.pressed.remove(button)
+        for key in list(self.pressed_keys):
+            if self.keyboard:
+                self._call("NotifyKeyboardKeycode", "oa{sv}iu", key, 0)
+            self.pressed_keys.discard(key)
 
     def close(self):
         if not self.closed:

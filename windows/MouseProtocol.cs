@@ -4,7 +4,7 @@ using System;
 // does not establish a connection or authenticate the sender.
 static class MouseProtocol {
     public const int Size = 13;
-    public const byte Relative = 1, Absolute = 2, Button = 3, Wheel = 4, ReleaseAll = 5, Heartbeat = 6, ReturnEdge = 7, ReturnEnd = 8, LogicalAbsolute = 9;
+    public const byte Relative = 1, Absolute = 2, Button = 3, Wheel = 4, ReleaseAll = 5, Heartbeat = 6, ReturnEdge = 7, ReturnEnd = 8, LogicalAbsolute = 9, Key = 10;
     public struct Event {
         public byte Kind; public int X, Y, Value;
         public Event(byte kind, int x, int y, int value) { Kind=kind; X=x; Y=y; Value=value; }
@@ -19,6 +19,7 @@ static class MouseProtocol {
             (e.Kind == Absolute && In(e.X,0,65535) && In(e.Y,0,65535)) ||
             (e.Kind == Button && In(e.X,1,5) && In(e.Y,0,1)) ||
             (e.Kind == Wheel && In(e.X,-12000,12000) && In(e.Y,-12000,12000)) ||
+            (e.Kind == Key && In(e.X,1,767) && In(e.Y,0,1)) ||
             ((e.Kind == ReleaseAll || e.Kind == Heartbeat) && e.X == 0 && e.Y == 0))) return;
         throw new ArgumentException("Invalid mouse event");
     }

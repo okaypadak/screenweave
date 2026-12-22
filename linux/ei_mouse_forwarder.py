@@ -15,12 +15,14 @@ class EiMouseForwarder:
         self.active = False
         self.dx = self.dy = 0.0
         self.buttons = set()
+        self.keys = set()
 
     def activate(self):
         if self.active:
             raise RuntimeError("Capture is already active")
         self.dx = self.dy = 0.0
         self.buttons.clear()
+        self.keys.clear()
         self.active = True
 
     def _motion(self, dx, dy):
@@ -68,6 +70,16 @@ class EiMouseForwarder:
         elif kind == self.types.SCROLL_DISCRETE:
             wheel = event.scroll_discrete_event
             self._wheel(wheel.dx, wheel.dy)
+        elif kind == getattr(self.types, "KEYBOARD_KEY", None):
+            key_event = event.keyboard_event
+            code = int(key_event.key)
+            is_press = bool(key_event.is_press)
+            if 1 <= code <= 767:
+                self.client.send((protocol.KEY, code, int(is_press), 0))
+                if is_press:
+                    self.keys.add(code)
+                else:
+                    self.keys.discard(code)
         elif kind in (self.types.DISCONNECT, self.types.DEVICE_PAUSED, self.types.DEVICE_REMOVED):
             self.deactivate()
 
@@ -78,6 +90,7 @@ class EiMouseForwarder:
             finally:
                 self.active = False
                 self.buttons.clear()
+                self.keys.clear()
 
     def close(self):
         try:

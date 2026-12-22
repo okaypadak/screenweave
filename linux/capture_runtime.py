@@ -203,8 +203,9 @@ class CaptureRuntime:
                 validate_remote_topology(self.layout, read_displays(self.pairing_path))
             self.client = self.connected_client or MouseClient.connect(self.pairing_path)
             self.connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            capabilities = portal.DeviceType.POINTER | getattr(portal.DeviceType, "KEYBOARD", 0)
             self.session = portal.InputCaptureSession.negotiate(
-                capabilities=portal.DeviceType.POINTER, connection=self.connection)
+                capabilities=capabilities, connection=self.connection)
             if self.session.capabilities is not None and not self.session.capabilities & portal.DeviceType.POINTER:
                 raise RuntimeError("Masaüstü fare yakalama iznini vermedi")
             self.receiver = ei.Receiver.create_for_fd(self.session.eis_fd, name="ScreenWeave")

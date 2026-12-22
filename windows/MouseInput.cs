@@ -25,7 +25,9 @@ sealed class MouseInput : IDisposable {
     const uint Move=0x0001, LeftDown=0x0002, LeftUp=0x0004, RightDown=0x0008, RightUp=0x0010,
         MiddleDown=0x0020, MiddleUp=0x0040, XDown=0x0080, XUp=0x0100,
         Wheel=0x0800, HorizontalWheel=0x1000, VirtualDesk=0x4000, Absolute=0x8000;
+    const uint KeyExtended=0x0001, KeyUp=0x0002, KeyScanCode=0x0008;
     readonly HashSet<int> pressed = new HashSet<int>();
+    readonly HashSet<int> pressedKeys = new HashSet<int>();
     readonly Action<int,int> returnRequested;
     int returnEdge, returnLine, returnStart, returnEnd;
     bool hasReturnEdge, returnArmed, suspended;
@@ -57,6 +59,10 @@ sealed class MouseInput : IDisposable {
     }
     static Input Make(uint flags, int x, int y, uint data) {
         return new Input { type=0, value=new Union { mouse=new Mouse { dx=x, dy=y, data=data, flags=flags } } };
+    }
+    static Input MakeKey(ushort scan, bool extended, bool down) {
+        uint flags = KeyScanCode | (extended ? KeyExtended : 0u) | (down ? 0u : KeyUp);
+        return new Input { type=1, value=new Union { keyboard=new Keyboard { vk=0, scan=scan, flags=flags } } };
     }
     static Input Button(int button, bool down) {
         switch(button) {
@@ -98,12 +104,28 @@ sealed class MouseInput : IDisposable {
                 if(e.X != 0) Send(Make(HorizontalWheel,0,0,unchecked((uint)e.X)));
                 if(e.Y != 0) Send(Make(Wheel,0,0,unchecked((uint)e.Y)));
                 break;
+            case MouseProtocol.Key:
+                KeyMap.ScanCode scan;
+                if(!KeyMap.TryToScanCode(e.X, out scan)) break;
+                if(e.Y == 1) {
+                    Send(MakeKey(scan.Code, scan.Extended, true));
+                    pressedKeys.Add(e.X);
+                } else if(pressedKeys.Contains(e.X)) {
+                    Send(MakeKey(scan.Code, scan.Extended, false));
+                    pressedKeys.Remove(e.X);
+                }
+                break;
             case MouseProtocol.ReleaseAll: Release(); break;
         }
     }
     void Release() {
-        // Remove each button only after the corresponding event succeeds.
+        // Remove each button/key only after the corresponding event succeeds.
         foreach(int button in new List<int>(pressed)) { Send(Button(button,false)); pressed.Remove(button); }
+        foreach(int key in new List<int>(pressedKeys)) {
+            KeyMap.ScanCode scan;
+            if(KeyMap.TryToScanCode(key, out scan)) Send(MakeKey(scan.Code, scan.Extended, false));
+            pressedKeys.Remove(key);
+        }
     }
     public void Dispose() { if(!disposed) { try { Release(); } finally { disposed=true; } } }
 }

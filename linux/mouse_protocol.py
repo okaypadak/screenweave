@@ -5,6 +5,7 @@ PACKET = struct.Struct(">Biii")
 RELATIVE, ABSOLUTE, BUTTON, WHEEL, RELEASE_ALL, HEARTBEAT = range(1, 7)
 RETURN_EDGE, RETURN_END = 7, 8
 LOGICAL_ABSOLUTE = 9
+KEY = 10
 
 
 def validate(kind, x, y, value):
@@ -23,6 +24,8 @@ def validate(kind, x, y, value):
     if kind == RETURN_END and -100000 <= x <= 100000 and y == value == 0:
         return
     if kind == LOGICAL_ABSOLUTE and -100000 <= x <= 100000 and -100000 <= y <= 100000 and value == 0:
+        return
+    if kind == KEY and 1 <= x <= 767 and y in (0, 1) and value == 0:
         return
     raise ValueError("Invalid mouse event")
 

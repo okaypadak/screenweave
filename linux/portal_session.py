@@ -65,7 +65,7 @@ class PortalSession:
         if method == "CreateSession":
             options["session_handle_token"] = self._token()
         if method == "SelectDevices":
-            options["types"] = self.uint32(2)
+            options["types"] = self.uint32(3)
             if self.persist_mode is not None:
                 options["persist_mode"] = self.uint32(self.persist_mode)
             if self.restore_token:
@@ -109,11 +109,13 @@ class PortalSession:
         self._request("Start", (self.session, self.parent_window), "osa{sv}", self._started)
 
     def _started(self, results):
-        if not int(results.get("devices", 0)) & 2:
+        devices = int(results.get("devices", 0))
+        if not devices & 2:
             raise RuntimeError("Fare kontrol izni verilmedi.")
         if self.on_restore_token is not None and results.get("restore_token"):
             self.on_restore_token(str(results["restore_token"]))
-        self.pointer = PortalPointer(self.proxy, self.session, results.get("streams", ()))
+        self.pointer = PortalPointer(self.proxy, self.session, results.get("streams", ()),
+                                     keyboard=bool(devices & 1))
         self.state = "ready"
         self.on_ready(self.pointer)
 
