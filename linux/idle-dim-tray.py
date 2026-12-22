@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """Plasma system tray controls for idle screen dimming."""
 
+import ipaddress
+import json
 import os
 import sys
 from pathlib import Path
@@ -8,10 +10,21 @@ from pathlib import Path
 import dbus
 from PySide6.QtCore import QProcess, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QSystemTrayIcon,
+)
 
 
 TITLE = "ScreenWeave"
+DATA_ROOT = Path.home() / ".local/share/ekran-karart"
+NETWORK_FILE = DATA_ROOT / "mouse-server/network.json"
 
 
 def screenweave_icon():
@@ -51,15 +64,20 @@ class IdleDimTray:
         self.menu = QMenu()
         self.status = self.menu.addAction("")
         self.status.setEnabled(False)
-        self.menu.addSeparator()
         self.preview = self.menu.addAction("Karartmayı dene (5 sn)", self.test_dimming)
-        self.pause = self.menu.addAction("Duraklat", self.toggle_dimming)
-        self.autostart = self.menu.addAction("Oturum açınca karartmayı başlat")
+        self.pause = self.menu.addAction("Duraklat")
+        self.pause.setCheckable(True)
+        self.pause.triggered.connect(self.toggle_dimming)
+        self.menu.addSeparator()
+        self.menu.addAction("Duvar kâğıdını güncelle", self.sync_wallpaper)
+        self.menu.addAction("Eşleştirme bilgilerini kopyala", self.copy_pairing)
+        self.menu.addAction("Ağ ayarları…", self.configure_network)
+        self.menu.addAction("Fare paylaşımı", self.open_mouse_sharing)
+        self.menu.addSeparator()
+        self.autostart = self.menu.addAction("Oturum açınca başlat")
         self.autostart.setCheckable(True)
         self.autostart.triggered.connect(self.set_autostart)
-        self.menu.addSeparator()
-        self.menu.addAction("Fare paylaşımı", self.open_mouse_sharing)
-        self.menu.addAction("Simgeyi kapat", app.quit)
+        self.menu.addAction("Çıkış", app.quit)
 
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setContextMenu(self.menu)
@@ -105,7 +123,8 @@ class IdleDimTray:
         self.status.setText(label)
         self.tray.setToolTip(f"{TITLE}\n{label}")
         self.preview.setEnabled(available and on_ac and not dimmed and not busy)
-        self.pause.setText("Duraklat" if self.active else "Sürdür")
+        self.pause.setText("Duraklat")
+        self.pause.setChecked(available and not self.active)
         self.pause.setEnabled(available and not busy)
         self.autostart.setChecked(enabled)
         self.autostart.setEnabled(available and not busy)
@@ -116,13 +135,83 @@ class IdleDimTray:
             self.refresh()
 
     def open_mouse_sharing(self):
-        script = Path.home() / ".local/share/ekran-karart/mouse-sharing-gtk.py"
+        script = DATA_ROOT / "mouse-sharing-gtk.py"
         if not script.is_file():
             self.notify_error("Fare paylaşımı arayüzü kurulu değil.")
             return
         started, _pid = QProcess.startDetached(sys.executable, [str(script)])
         if not started:
             self.notify_error("Fare paylaşımı arayüzü açılamadı.")
+
+    def sync_wallpaper(self):
+        script = DATA_ROOT / "kde.py"
+        if not script.is_file():
+            self.notify_error("Duvar kâğıdı istemcisi kurulu değil.")
+            return
+        self.run(sys.executable, [str(script), "--once"])
+
+    def load_network(self):
+        try:
+            data = json.loads(NETWORK_FILE.read_text(encoding="utf-8"))
+            return str(data.get("local", "")), str(data.get("peer", ""))
+        except (OSError, ValueError):
+            return "", ""
+
+    def configure_network(self):
+        local_value, peer_value = self.load_network()
+        dialog = QDialog()
+        dialog.setWindowTitle("Ağ ayarları")
+        layout = QFormLayout(dialog)
+        local_edit = QLineEdit(local_value)
+        local_edit.setPlaceholderText("192.168.1.5")
+        peer_edit = QLineEdit(peer_value)
+        peer_edit.setPlaceholderText("192.168.1.2")
+        layout.addRow("Linux IPv4", local_edit)
+        layout.addRow("Windows IPv4", peer_edit)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        try:
+            local_ip = str(ipaddress.IPv4Address(local_edit.text().strip()))
+            peer_ip = str(ipaddress.IPv4Address(peer_edit.text().strip()))
+            if local_ip == "0.0.0.0" or peer_ip == "0.0.0.0":
+                raise ValueError("Belirli IPv4 adresleri girin.")
+            NETWORK_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            NETWORK_FILE.write_text(
+                json.dumps({"local": local_ip, "peer": peer_ip}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            NETWORK_FILE.chmod(0o600)
+            return True
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(None, TITLE, str(error))
+            return False
+
+    def copy_pairing(self):
+        local_ip, _peer_ip = self.load_network()
+        if not local_ip and not self.configure_network():
+            return
+        local_ip, _peer_ip = self.load_network()
+        if not local_ip:
+            return
+        try:
+            if str(DATA_ROOT) not in sys.path:
+                sys.path.insert(0, str(DATA_ROOT))
+            from server_identity import pairing_text
+            text = pairing_text(DATA_ROOT / "mouse-server", local_ip)
+            QApplication.clipboard().setText(text)
+            self.tray.showMessage(
+                TITLE,
+                "Eşleştirme bilgileri kopyalandı. Yalnızca kendi Windows cihazına yapıştır.",
+                QSystemTrayIcon.MessageIcon.Information,
+            )
+        except Exception as error:
+            QMessageBox.warning(None, TITLE, f"Kopyalanamadı: {error}")
 
     def toggle_dimming(self):
         self.run("/usr/bin/systemctl", ["--user", "stop" if self.active else "start", UNIT])

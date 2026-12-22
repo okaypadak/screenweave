@@ -92,13 +92,11 @@ static class MouseSharing {
                     }); } catch(InvalidOperationException) { }
                 });
             };
-            var update = new Button { Text = "Yenile", Location = new Point(24, 405), Size = new Size(110, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+            var update = new Button { Text = "Yenile", Location = new Point(24, 405), Size = new Size(140, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
             update.Click += delegate { refresh(); };
-            var deskflow = new Button { Text = "Deskflow'u aç", Location = new Point(145, 405), Size = new Size(130, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
-            deskflow.Click += delegate { OpenDeskflow(); };
-            var pair = new Button { Text = "Linux eşleştirme", Location = new Point(286, 405), Size = new Size(150, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+            var pair = new Button { Text = "Linux eşleştirme", Location = new Point(180, 405), Size = new Size(180, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
             pair.Click += delegate { PairLinux(window); };
-            var connect = new Button { Text = "Linux sunucusuna bağlan", Location = new Point(445, 405), Size = new Size(185, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+            var connect = new Button { Text = "Linux sunucusuna bağlan", Location = new Point(376, 405), Size = new Size(254, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
             var receiveLinux = new Button { Text = "Linux faresini al", Location = new Point(24, 465), Size = new Size(180, 32), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
             object gate=new object(); PairedConnection active=null; bool running=false; bool receivingLinux=false; int generation=0;
             connect.Click += delegate {
@@ -199,7 +197,7 @@ static class MouseSharing {
                 });
             };
             window.FormClosing += delegate { lock(gate){generation++;running=false;if(active!=null){active.Dispose();active=null;}} };
-            window.Controls.AddRange(new Control[] { title, layoutButton, fetchLinux, list, modes, apply, note, autoEdge, update, deskflow, pair, connect, receiveLinux });
+            window.Controls.AddRange(new Control[] { title, layoutButton, fetchLinux, list, modes, apply, note, autoEdge, update, pair, connect, receiveLinux });
             refresh();
             window.ShowDialog();
         }
@@ -253,17 +251,4 @@ static class MouseSharing {
         }
     }
 
-    static void OpenDeskflow() {
-        string[] candidates = {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Deskflow", "deskflow.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Deskflow", "deskflow.exe")
-        };
-        foreach (string path in candidates) {
-            if (!File.Exists(path)) continue;
-            try { Process.Start(path); }
-            catch (Exception e) { MessageBox.Show(e.Message, "Fare paylaşımı"); }
-            return;
-        }
-        MessageBox.Show("Deskflow bulunamadı. Fare paylaşımı için Deskflow'u kurun ve tekrar deneyin.", "Fare paylaşımı");
-    }
 }

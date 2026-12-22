@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""GTK 4 display information and optional Deskflow launcher."""
+"""GTK 4 display information and mouse sharing interface."""
+import json
 import os
-import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -122,9 +122,32 @@ class Application(Gtk.Application):
 
         remote_button.connect("clicked", fetch_remote)
 
+        network_file = Path.home() / ".local/share/ekran-karart/mouse-server/network.json"
+
+        def load_network():
+            try:
+                data = json.loads(network_file.read_text(encoding="utf-8"))
+                return str(data.get("local", "")), str(data.get("peer", ""))
+            except (OSError, ValueError):
+                return "", ""
+
+        def save_network(local_ip, peer_ip):
+            try:
+                network_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                network_file.write_text(
+                    json.dumps({"local": local_ip, "peer": peer_ip}, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                network_file.chmod(0o600)
+            except OSError:
+                pass
+
+        saved_local, saved_peer = load_network()
         box.append(Gtk.Label(label="Linux sunucu eşleştirmesi", xalign=0))
         box.append(Gtk.Label(label="Linux'un yerel IPv4 adresini girerek Windows'a aktarılacak eşleştirme bilgilerini oluşturun. Bu işlem sunucuyu başlatmaz.", wrap=True, xalign=0))
         linux_address = Gtk.Entry(placeholder_text="Örnek: 192.168.1.3")
+        if saved_local:
+            linux_address.set_text(saved_local)
         box.append(linux_address)
         linux_pair_button = Gtk.Button(label="Linux eşleştirme bilgilerini oluştur")
         box.append(linux_pair_button)
@@ -137,7 +160,9 @@ class Application(Gtk.Application):
             try:
                 from server_identity import pairing_text
                 directory = Path.home() / ".local/share/ekran-karart/mouse-server"
-                value = pairing_text(directory, linux_address.get_text().strip())
+                local_ip = linux_address.get_text().strip()
+                value = pairing_text(directory, local_ip)
+                save_network(local_ip, windows_peer.get_text().strip())
                 linux_pair_text.get_buffer().set_text(value)
                 linux_pair_status.set_text("Bilgileri Windows'taki Linux eşleştirme penceresine aktarın. Sunucu henüz başlatılmadı.")
             except Exception as error:
@@ -146,6 +171,8 @@ class Application(Gtk.Application):
 
         linux_pair_button.connect("clicked", make_linux_pairing)
         windows_peer = Gtk.Entry(placeholder_text="Windows IPv4 adresi")
+        if saved_peer:
+            windows_peer.set_text(saved_peer)
         box.append(windows_peer)
         select_screens = Gtk.CheckButton(label="Geçiş konumu için monitör seçimine izin ver (ek ekran izni ister)")
         box.append(select_screens)
@@ -207,6 +234,7 @@ class Application(Gtk.Application):
                 peer = str(ipaddress.IPv4Address(windows_peer.get_text().strip()))
                 if address == "0.0.0.0" or peer == "0.0.0.0":
                     raise ValueError("Belirli IPv4 adresleri girin")
+                save_network(address, peer)
                 DBusGMainLoop(set_as_default=True)
                 permit_source = allow_linux_source.get_active()
                 selected_edge = edge_choice.get_active_id()
@@ -529,23 +557,9 @@ class Application(Gtk.Application):
         window.connect("close-request", lambda *_args: stop_receiving())
         window.connect("close-request", lambda *_args: stop_linux_server())
         box.append(Gtk.Label(label="Paylaşım deneysel; Windows kaynaklı otomatik kenar geçişi ve geri dönüşü her iki sunucu rolünde de monitör seçimi izni gerektirir.", wrap=True, xalign=0))
-        status = Gtk.Label(wrap=True, xalign=0)
-        executable = shutil.which("deskflow")
         session = os.environ.get("XDG_SESSION_TYPE", "bilinmiyor")
-        if executable:
-            status.set_text("Deskflow ile fare paylaşımını ve ekran düzenini ayarlayın. Oturum: " + session)
-        else:
-            status.set_text("Deskflow bulunamadı. Önce Deskflow'u kurun. Oturum: " + session)
+        status = Gtk.Label(label="Oturum: " + session, wrap=True, xalign=0)
         box.append(status)
-        button = Gtk.Button(label="Deskflow'u aç")
-        button.set_sensitive(bool(executable))
-        def launch(_button):
-            try:
-                subprocess.Popen([executable], start_new_session=True)
-            except OSError as error:
-                status.set_text(str(error))
-        button.connect("clicked", launch)
-        box.append(button)
         window.present()
 
 
