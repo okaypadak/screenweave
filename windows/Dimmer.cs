@@ -61,7 +61,7 @@ sealed class Dimmer : ApplicationContext {
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Control dispatcher = new Control();
-    readonly ToolStripMenuItem pause = new ToolStripMenuItem("Duraklat");
+    readonly ToolStripMenuItem pause = new ToolStripMenuItem("Karartmayı duraklat");
     readonly ToolStripMenuItem startup = new ToolStripMenuItem("Oturum açınca başlat");
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Name = "ScreenWeave";
@@ -83,57 +83,84 @@ sealed class Dimmer : ApplicationContext {
             timer.Start();
             return;
         }
-        menu.Items.Add("Prizde · 60 sn · %80 karartma").Enabled = false;
-        menu.Items.Add("Karartmayı dene (5 sn)", null, delegate {
-            System.Diagnostics.Process.Start(Application.ExecutablePath, "--test");
-        });
+        var openSetup = new ToolStripMenuItem("Kurulum ve paylaşım (Sunucu / İstemci)");
+        openSetup.Font = new Font(openSetup.Font, FontStyle.Bold);
+        menu.Items.Add(openSetup);
+        menu.Items.Add(new ToolStripSeparator());
         pause.CheckOnClick = true;
         pause.Click += delegate { Update(null, EventArgs.Empty); };
         menu.Items.Add(pause);
+        var share=new ToolStripMenuItem("Sunucu paylaşımı (KDE)");
+        menu.Items.Add(share);
         menu.Items.Add(new ToolStripSeparator());
-        wallpaper=new WallpaperMenu(menu,tray,delegate{return server!=null;});
-        menu.Items.Add("Fare paylaşımı", null, delegate { MouseSharing.Open(); });
-        var mouseReceive=new ToolStripMenuItem("Deneysel: Linux'tan fare kontrolüne izin ver");
-        mouseReceive.Click+=delegate {
-            if(server==null){MessageBox.Show("Önce KDE ile paylaş seçeneğini açın.",Name);return;}
-            server.MouseEnabled=!server.MouseEnabled;
-            mouseReceive.Checked=server.MouseEnabled;
-        };
-        menu.Items.Add(mouseReceive);
-        var mouseSend=new ToolStripMenuItem("Deneysel: Windows faresinin Linux'a gönderimine izin ver");
-        mouseSend.Click+=delegate {
-            if(server==null){MessageBox.Show("Önce KDE ile paylaş seçeneğini açın.",Name);return;}
-            server.CaptureEnabled=!server.CaptureEnabled;
-            mouseSend.Checked=server.CaptureEnabled;
-        };
-        menu.Items.Add(mouseSend);
+        wallpaper=new WallpaperMenu(tray,delegate{return server!=null;});
+        menu.Items.Add(wallpaper.GalleryItem);
+        menu.Items.Add(new ToolStripSeparator());
+        var dimMenu=new ToolStripMenuItem("Karartma");
+        dimMenu.DropDownItems.Add("Prizde · 60 sn · %80").Enabled = false;
+        dimMenu.DropDownItems.Add("Karartmayı dene (5 sn)", null, delegate {
+            System.Diagnostics.Process.Start(Application.ExecutablePath, "--test");
+        });
+        menu.Items.Add(dimMenu);
+        var mouseReceive=new ToolStripMenuItem("Linux'tan fare kontrolü (deneysel)");
+        var mouseSend=new ToolStripMenuItem("Linux'a fare gönderimi (deneysel)");
         dispatcher.CreateControl();
         var dispatcherHandle=dispatcher.Handle;
-        var share=new ToolStripMenuItem("KDE ile paylaş");
-        Action enable=delegate{
+        string active=System.IO.Path.Combine(Panorama.Root,"share.enabled");
+        var serverController = new ServerController();
+        Func<bool> enable=delegate{
+            if(server!=null)return true;
             var candidate=new WallpaperServer(dispatcher);
             try{
                 candidate.Start();
                 server=candidate;
                 share.Checked=true;
+                System.IO.File.WriteAllText(active,"1");
+                serverController.NotifyChanged();
+                return true;
             }catch(Exception ex){
                 candidate.Dispose();
-                MessageBox.Show(ex.Message,"KDE paylaşımı başlatılamadı");
+                MessageBox.Show(ex.Message,"Sunucu başlatılamadı");
+                return false;
             }
         };
-        string active=System.IO.Path.Combine(Panorama.Root,"share.enabled");
+        Action disable=delegate{
+            if(System.IO.File.Exists(active))System.IO.File.Delete(active);
+            if(server!=null){server.Dispose();server=null;}
+            share.Checked=false;mouseReceive.Checked=false;mouseSend.Checked=false;
+            serverController.NotifyChanged();
+        };
+        serverController.IsRunning = delegate { return server != null; };
+        serverController.MouseReceiveEnabled = delegate { return server != null && server.MouseEnabled; };
+        serverController.MouseSendEnabled = delegate { return server != null && server.CaptureEnabled; };
+        serverController.Start = enable;
+        serverController.Stop = disable;
+        serverController.SetMouseReceive = delegate(bool on) {
+            if(server==null)return;
+            server.MouseEnabled=on;
+            mouseReceive.Checked=server.MouseEnabled;
+            serverController.NotifyChanged();
+        };
+        serverController.SetMouseSend = delegate(bool on) {
+            if(server==null)return;
+            server.CaptureEnabled=on;
+            mouseSend.Checked=server.CaptureEnabled;
+            serverController.NotifyChanged();
+        };
+        openSetup.Click += delegate { MouseSharing.Open(serverController); };
+        mouseReceive.Click+=delegate {
+            if(server==null){MessageBox.Show("Önce sunucu paylaşımını başlatın.",Name);return;}
+            serverController.SetMouseReceive(!server.MouseEnabled);
+        };
+        mouseSend.Click+=delegate {
+            if(server==null){MessageBox.Show("Önce sunucu paylaşımını başlatın.",Name);return;}
+            serverController.SetMouseSend(!server.CaptureEnabled);
+        };
         share.Click+=delegate{
-            if(server==null){
-                enable();
-                if(server!=null)System.IO.File.WriteAllText(active,"1");
-            }else{
-                System.IO.File.Delete(active);
-                server.Dispose();server=null;share.Checked=false;mouseReceive.Checked=false;mouseSend.Checked=false;
-            }
+            if(server==null)enable();
+            else disable();
         };
-        menu.Items.Add(share);
         if(System.IO.File.Exists(active))enable();
-        menu.Items.Add(new ToolStripSeparator());
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
             startup.Checked = key != null && (string)key.GetValue(Name) == Command;
         startup.Click += delegate {
@@ -145,12 +172,28 @@ sealed class Dimmer : ApplicationContext {
                 }
             } catch (Exception e) { MessageBox.Show(e.Message, Name); }
         };
-        menu.Items.Add(startup);
+        var settingsMenu=new ToolStripMenuItem("Ayarlar");
+        settingsMenu.DropDownItems.Add(startup);
+        settingsMenu.DropDownItems.Add(wallpaper.WatchItem);
+        settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        settingsMenu.DropDownItems.Add(mouseReceive);
+        settingsMenu.DropDownItems.Add(mouseSend);
+        settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        settingsMenu.DropDownItems.Add(wallpaper.PairItem);
+        settingsMenu.DropDownItems.Add(wallpaper.NetworkItem);
+        menu.Items.Add(settingsMenu);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, delegate { ExitThread(); });
         tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        tray.Text = "ScreenWeave";
+        tray.Text = "ScreenWeave (Kurulum için tıklayın)";
         tray.ContextMenuStrip = menu;
+        tray.MouseClick += delegate(object sender, MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left) MouseSharing.Open(serverController);
+        };
         tray.Visible = true;
+        if (string.IsNullOrEmpty(SetupConfig.LoadRole())) {
+            dispatcher.BeginInvoke((Action)delegate { MouseSharing.Open(serverController); });
+        }
         SystemEvents.DisplaySettingsChanged += DisplayChanged;
         timer.Interval = 150;
         timer.Start();

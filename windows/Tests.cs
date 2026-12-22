@@ -173,6 +173,29 @@ class Tests {
         if(PairedConnection.MatchesPin(parsed.Pin,pin))throw new System.Exception("Mismatched certificate pin accepted");
         try {PairedConnection.Parse("0.0.0.0\n47831\nx\ny\n");throw new System.Exception("Invalid pairing accepted");}
         catch(System.ArgumentException){}
+        string roleDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sw-role-" + System.Guid.NewGuid().ToString("N"));
+        try {
+            if (SetupConfig.LoadRole(roleDir) != "") throw new System.Exception("Expected empty role");
+            SetupConfig.SaveRole("SERVER", roleDir);
+            if (SetupConfig.LoadRole(roleDir) != "server") throw new System.Exception("Server role round trip failed");
+            SetupConfig.SaveRole("client", roleDir);
+            if (SetupConfig.LoadRole(roleDir) != "client") throw new System.Exception("Client role round trip failed");
+            SetupConfig.SaveRole("", roleDir);
+            if (SetupConfig.LoadRole(roleDir) != "") throw new System.Exception("Clearing role failed");
+            try { SetupConfig.SaveRole("invalid", roleDir); throw new System.Exception("Invalid role accepted"); }
+            catch (System.ArgumentException) { }
+            string messy = "\r\n  127.0.0.1 \n 47831 \r\n " + System.Convert.ToBase64String(pin) + " \n" + System.Convert.ToBase64String(token) + "\n\n";
+            var cleanedParsed = PairedConnection.Parse(SetupConfig.CleanPairingInput(messy));
+            if (!cleanedParsed.Address.Equals(System.Net.IPAddress.Loopback) || cleanedParsed.Port != 47831)
+                throw new System.Exception("Pairing input cleanup failed");
+            foreach (var detectedIp in SetupConfig.DetectLocalIPv4s()) {
+                var parsedIp = System.Net.IPAddress.Parse(detectedIp);
+                if (parsedIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || System.Net.IPAddress.IsLoopback(parsedIp))
+                    throw new System.Exception("Invalid detected local IPv4: " + detectedIp);
+            }
+        } finally {
+            if (System.IO.Directory.Exists(roleDir)) System.IO.Directory.Delete(roleDir, true);
+        }
         Check(DimPolicy.Opacity(59999,0,true,false),0);
         Check(DimPolicy.Opacity(60000,0,true,false),0);
         Check(DimPolicy.Opacity(60500,0,true,false),0.40);

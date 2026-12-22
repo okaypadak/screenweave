@@ -22,42 +22,45 @@ sealed class WallpaperMenu : IDisposable {
     public static string Asset(string name){
         return Path.Combine(Application.StartupPath,"wallpapers",name+".png");
     }
-    public WallpaperMenu(ContextMenuStrip menu, NotifyIcon icon,Func<bool> sharing){
+    public readonly ToolStripMenuItem GalleryItem;
+    public readonly ToolStripMenuItem WatchItem;
+    public readonly ToolStripMenuItem PairItem;
+    public readonly ToolStripMenuItem NetworkItem;
+
+    public WallpaperMenu(NotifyIcon icon,Func<bool> sharing){
         tray=icon;
-        var gallery=new ToolStripMenuItem("Panorama galerisi");
-        gallery.DropDown.ImageScalingSize=new Size(120,58);
+        GalleryItem=new ToolStripMenuItem("Panorama galerisi");
+        GalleryItem.DropDown.ImageScalingSize=new Size(120,58);
         foreach(string name in Gallery.Keys){
             string file=Asset(name);
             if(!File.Exists(file))continue;
             string label=Gallery[name];
             using(var img=Image.FromFile(file)){
-                gallery.DropDownItems.Add(label,new Bitmap(img,120,58),delegate{Choose(file);});
+                GalleryItem.DropDownItems.Add(label,new Bitmap(img,120,58),delegate{Choose(file);});
             }
         }
-        gallery.DropDownItems.Add(new ToolStripSeparator());
-        gallery.DropDownItems.Add("Bilgisayardan seç…",null,delegate{Choose(null);});
-        menu.Items.Add(gallery);
-        var watch=new ToolStripMenuItem("Windows arka planını izle"){Checked=File.Exists(flag)};
-        watch.Click+=delegate{
-            if(watch.Checked){
-                File.Delete(flag);poll.Stop();watch.Checked=false;return;
+        GalleryItem.DropDownItems.Add(new ToolStripSeparator());
+        GalleryItem.DropDownItems.Add("Bilgisayardan seç…",null,delegate{Choose(null);});
+        WatchItem=new ToolStripMenuItem("Windows arka planını izle"){Checked=File.Exists(flag)};
+        WatchItem.Click+=delegate{
+            if(WatchItem.Checked){
+                File.Delete(flag);poll.Stop();WatchItem.Checked=false;return;
             }
             if(MessageBox.Show("Windows'ta seçeceğin yeni sabit resimler panoramaya dönüştürülecek. Paylaşım açıkken sağ alt bölüm KDE cihazına gönderilecek. Devam edilsin mi?",
                 "ScreenWeave",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-            File.WriteAllText(flag,"1");previous=Current();watch.Checked=true;poll.Start();
+            File.WriteAllText(flag,"1");previous=Current();WatchItem.Checked=true;poll.Start();
         };
-        menu.Items.Add(watch);
         previous=Current();
         poll.Tick+=Check;
-        if(watch.Checked)poll.Start();
-        menu.Items.Add("KDE eşleştirme bilgilerini kopyala",null,delegate{
+        if(WatchItem.Checked)poll.Start();
+        PairItem=new ToolStripMenuItem("Eşleştirme bilgilerini kopyala",null,delegate{
             try{
                 if(!WallpaperServer.Configured && !Configure())return;
                 Clipboard.SetText(WallpaperServer.PairingText(),TextDataFormat.UnicodeText);
                 tray.ShowBalloonTip(3000,"ScreenWeave","Eşleştirme bilgileri kopyalandı. Yalnızca kendi KDE cihazına yapıştır.",ToolTipIcon.Info);
             }catch(Exception e){MessageBox.Show("Kopyalanamadı. "+e.Message,"ScreenWeave");}
         });
-        menu.Items.Add("KDE ağ ayarları…",null,delegate{
+        NetworkItem=new ToolStripMenuItem("Ağ ayarları…",null,delegate{
             if(sharing()){MessageBox.Show("Adresleri değiştirmek için önce KDE paylaşımını kapat.","ScreenWeave");return;}
             try{Configure();}catch(Exception e){MessageBox.Show(e.Message,"ScreenWeave");}
         });
@@ -95,8 +98,9 @@ sealed class WallpaperMenu : IDisposable {
         f.Controls.Add(box);return box;
     }
     static bool Configure(){
-        using(var form=new Form{Text="KDE ağ ayarları",ClientSize=new Size(330,146),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
-            var local=Address(form,"Windows IPv4","bind.txt","192.168.1.2",18);
+        using(var form=new Form{Text="Ağ ayarları",ClientSize=new Size(330,146),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
+            var detected=SetupConfig.DefaultLocalIPv4();
+            var local=Address(form,"Windows IPv4","bind.txt",string.IsNullOrEmpty(detected)?"192.168.1.2":detected,18);
             var peer=Address(form,"Linux IPv4","peer.txt","192.168.1.5",55);
             var ok=new Button{Text="Kaydet",Bounds=new Rectangle(130,94,180,32),DialogResult=DialogResult.OK};
             form.Controls.Add(ok);form.AcceptButton=ok;
