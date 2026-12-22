@@ -152,7 +152,7 @@ def open_editor(parent, local, remote, path, saved):
         def work():
             try:
                 from layout_sync import send_to_windows
-                send_to_windows(Path.home() / ".local/share/ekran-karart/pair.txt", new_entries)
+                send_to_windows(Path.home() / ".local/share/screenweave/pair.txt", new_entries)
                 error = None
             except Exception as exc:
                 error = str(exc)

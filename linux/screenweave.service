@@ -1,11 +1,11 @@
 [Unit]
-Description=ScreenWeave · Screen dimming controls in the Plasma system tray
+Description=ScreenWeave · System tray and device sharing controls
 PartOf=graphical-session.target
 After=plasma-plasmashell.service
 
 [Service]
 Type=exec
-ExecStart=%h/.local/libexec/ekran-karartma/idle-dim-tray
+ExecStart=%h/.local/libexec/screenweave/screenweave
 Restart=on-failure
 RestartSec=2
 

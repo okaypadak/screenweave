@@ -53,7 +53,7 @@ class Application(Gtk.Application):
         client_info_box.set_margin_bottom(8)
         client_info_box.set_margin_start(10)
         client_info_box.set_margin_end(10)
-        pair_file = Path.home() / ".local/share/ekran-karart/pair.txt"
+        pair_file = Path.home() / ".local/share/screenweave/pair.txt"
         client_summary_status = Gtk.Label(
             label="Eşleştirme: Hazır" if pair_file.is_file() else "Eşleştirme: Eksik",
             xalign=0, wrap=True,
@@ -117,7 +117,7 @@ class Application(Gtk.Application):
         box.append(remote_button)
         window_closed = [False]
         remote_screens = []
-        layout_path = Path.home() / ".local/share/ekran-karart/display-layout.json"
+        layout_path = Path.home() / ".local/share/screenweave/display-layout.json"
         edit_button = Gtk.Button(label="Ekran düzenini ayarla")
         edit_button.set_sensitive(False)
         box.append(edit_button)
@@ -129,7 +129,7 @@ class Application(Gtk.Application):
 
             def work():
                 try:
-                    displays = read_displays(Path.home() / ".local/share/ekran-karart/pair.txt")
+                    displays = read_displays(Path.home() / ".local/share/screenweave/pair.txt")
                     error = None
                 except Exception as exc:
                     displays, error = [], str(exc)
@@ -160,7 +160,7 @@ class Application(Gtk.Application):
 
         remote_button.connect("clicked", fetch_remote)
 
-        network_file = Path.home() / ".local/share/ekran-karart/mouse-server/network.json"
+        network_file = Path.home() / ".local/share/screenweave/mouse-server/network.json"
 
         def load_network():
             try:
@@ -215,7 +215,7 @@ class Application(Gtk.Application):
         def make_linux_pairing(_button):
             try:
                 from server_identity import pairing_text
-                directory = Path.home() / ".local/share/ekran-karart/mouse-server"
+                directory = Path.home() / ".local/share/screenweave/mouse-server"
                 local_ip = linux_address.get_text().strip()
                 peer_ip = windows_peer.get_text().strip()
                 value = pairing_text(directory, local_ip)
@@ -356,7 +356,7 @@ class Application(Gtk.Application):
                             finally:
                                 client.close()
 
-                        server = MouseServer(Path.home() / ".local/share/ekran-karart/mouse-server",
+                        server = MouseServer(Path.home() / ".local/share/screenweave/mouse-server",
                                              address, peer, pointer, GLib.idle_add, status,
                                              displays=local_screens(),
                                              capture_source=capture_source if permit_source else None)
@@ -525,7 +525,7 @@ class Application(Gtk.Application):
                 layout = load(layout_path)
                 if not remote_screens or topology(layout) != topology(default_layout(local_screens(), remote_screens)):
                     raise ValueError("Güncel monitörleri getirip ekran düzenini kaydedin.")
-                capture = CaptureRuntime(Path.home() / ".local/share/ekran-karart/pair.txt",
+                capture = CaptureRuntime(Path.home() / ".local/share/screenweave/pair.txt",
                                          edge_choice.get_active_id(), capture_message, layout)
                 capture.start()
                 runtime[0] = capture
@@ -599,7 +599,7 @@ class Application(Gtk.Application):
                         expected = {(item["x"], item["y"], item["width"], item["height"]) for item in local_screens()}
                         if not expected or not expected.issubset(selected):
                             raise ValueError("Portalda bütün yerel monitörleri seçin.")
-                    receiver = CaptureReceiver(Path.home() / ".local/share/ekran-karart/pair.txt",
+                    receiver = CaptureReceiver(Path.home() / ".local/share/screenweave/pair.txt",
                                                pointer, GLib.idle_add,
                                                lambda error: stop_receiving(error or "Fare oturumu sona erdi."), layout)
                     receiving["receiver"] = receiver

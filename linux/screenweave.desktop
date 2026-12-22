@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ScreenWeave
+Comment=ScreenWeave sistem tepsisi ve cihaz paylaşımı
+Exec=systemctl --user start screenweave.service
+Icon=screenweave
+Categories=Utility;
+Terminal=false

@@ -1,0 +1,16 @@
+[Unit]
+Description=ScreenWeave · Dim the built-in screen after 60 seconds on AC power
+PartOf=graphical-session.target
+After=plasma-powerdevil.service
+
+[Service]
+Type=exec
+RuntimeDirectory=screenweave-dim
+RuntimeDirectoryPreserve=restart
+ExecStart=%h/.local/libexec/screenweave/swayidle -C /dev/null -w timeout 60 'exec "%h/.local/libexec/screenweave/screenweave-dim" dim' resume 'exec "%h/.local/libexec/screenweave/screenweave-dim" restore'
+ExecStopPost=%h/.local/libexec/screenweave/screenweave-dim restore
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=plasma-workspace-wayland.target

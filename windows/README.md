@@ -46,7 +46,7 @@ ScreenWeave simgesine sağ tıklayıp **Panorama galerisi** üzerinden on hazır
 
 1. **KDE eşleştirme bilgilerini kopyala** seçeneği, paylaşım açıkken de dört satırı panoya kopyalar. İlk kullanımda adresleri kaydedin. Adresleri sonradan değiştirmek için paylaşımı kapatıp **KDE ağ ayarları** menüsünü açın. Pano metni özel eşleştirme anahtarı içerir. Yalnızca kendi cihazınıza aktarın ve pano geçmişinden temizleyin.
 2. **KDE ile paylaş** seçeneğini açın. Windows yalnızca seçilen yerel adreste TCP 47831 üzerinden belirtilen istemciyi kabul eder. Bağlantı engellenirse yönetici PowerShell'de uygulamanın yanındaki KDE-Ag.ps1 betiğiyle yalnızca bu iki IP için Wi-Fi kuralı oluşturabilirsiniz. IP değişirse adresleri ve kuralı güncelleyin. Windows IP adresi değiştiyse bilgileri yeniden kopyalayın.
-3. Linux’ta kurulu istemci için dört satırı yalnızca kendi kullanıcınızın okuyabildiği ~/.local/share/ekran-karart/pair.txt içine yapıştırın. İlk kurulumda depo içindeki linux/ klasöründe pair.txt oluşturup dört satırı yapıştırın. Python 3.9+ ve plasma-apply-wallpaperimage bulunan KDE oturumunda aynı klasörde çalıştırın.
+3. Linux’ta kurulu istemci için dört satırı yalnızca kendi kullanıcınızın okuyabildiği ~/.local/share/screenweave/pair.txt içine yapıştırın. İlk kurulumda depo içindeki linux/ klasöründe pair.txt oluşturup dört satırı yapıştırın. Python 3.9+ ve plasma-apply-wallpaperimage bulunan KDE oturumunda aynı klasörde çalıştırın.
 
 ~~~sh
 python3 kde.py --install
@@ -57,4 +57,4 @@ KDE istemcisi sonraki oturumda otomatik başlar. Aynı oturumda başlatmak için
 
 Windows'ta derlemeden sonra iki taraf arasındaki veri biçimini ağ bağlantısı açmadan test etmek için depo kökünde python -m unittest discover -s linux -p test_kde.py çalıştırın.
 
-Linux karartması, desteklenen dahili ekranlarda en fazla %1 parlaklık hedefler; donanımın en düşük sıfır dışı parlaklık değeri uygulanır. Mevcut Linux kurulumunu güncellemek için güncel `linux/` klasöründe `python3 kde.py --install` çalıştırın. Güncelleme çalışan servisleri yeniden başlatmaz.
+Linux karartması, desteklenen dahili ekranlarda en fazla %1 parlaklık hedefler; donanımın en düşük sıfır dışı parlaklık değeri uygulanır. Mevcut Linux kurulumunu güncellemek için güncel `linux/` klasöründe `python3 kde.py --install` çalıştırın. Kurulum eski verileri `~/.local/share/screenweave` altına taşır ve `screenweave` ile `screenweave-dim` kullanıcı servislerini etkinleştirir.

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 
 TITLE = "ScreenWeave"
-DATA_ROOT = Path.home() / ".local/share/ekran-karart"
+DATA_ROOT = Path.home() / ".local/share/screenweave"
 NETWORK_FILE = DATA_ROOT / "mouse-server/network.json"
 
 
@@ -38,14 +38,14 @@ def screenweave_icon():
 
 
 
-TRAY_ID = "fedora-setup-idle-dim-tray"
-UNIT = "fedora-setup-idle-dim.service"
+TRAY_ID = "screenweave"
+UNIT = "screenweave-dim.service"
 SYSTEMD = "org.freedesktop.systemd1"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 POWER = "org.kde.Solid.PowerManagement"
 
 
-class IdleDimTray:
+class ScreenWeaveTray:
     def __init__(self, app):
         self.bus = dbus.SessionBus()
         self.manager = dbus.Interface(
@@ -243,10 +243,10 @@ class IdleDimTray:
         self.run("/usr/bin/systemctl", ["--user", "enable" if checked else "disable", UNIT])
 
     def test_dimming(self):
-        helper = Path(__file__).resolve().with_name("idle-dim")
+        helper = Path(__file__).resolve().with_name("screenweave-dim")
         self.run("/usr/bin/systemd-run", [
-            "--user", "--wait", "--collect", "--quiet", "--unit=fedora-setup-idle-dim-preview",
-            "--property=RuntimeDirectory=fedora-setup-idle-dim-preview",
+            "--user", "--wait", "--collect", "--quiet", "--unit=screenweave-dim-preview",
+            "--property=RuntimeDirectory=screenweave-dim-preview",
             f'--property=ExecStopPost="{helper}" restore', str(helper), "preview",
         ])
 
@@ -273,7 +273,7 @@ def main():
     app.setApplicationDisplayName(TITLE)
     app.setDesktopFileName(TRAY_ID)
     app.setQuitOnLastWindowClosed(False)
-    tray = IdleDimTray(app)
+    tray = ScreenWeaveTray(app)
     result = app.exec()
     tray.tray.hide()
     return result

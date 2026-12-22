@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=ScreenWeave
-Comment=Otomatik ekran karartmasını yönet
-Exec=systemctl --user start fedora-setup-idle-dim-tray.service
-Icon=screenweave
-Categories=Utility;
-Terminal=false
