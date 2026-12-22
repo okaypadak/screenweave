@@ -28,6 +28,12 @@ def read_exact(stream, count):
     return bytes(data)
 
 
+def _flush(stream):
+    flush = getattr(stream, "flush", None)
+    if callable(flush):
+        flush()
+
+
 def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, capture_source=None):
     """Authenticate and process one already TLS-wrapped stream."""
     supplied = read_exact(stream, 32)
@@ -36,7 +42,7 @@ def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, c
     request = read_exact(stream, 32)
     if request == CAPTURE_REQUEST:
         if capture_source is None:
-            stream.write(b"\x00");stream.flush()
+            stream.write(b"\x00");_flush(stream)
             return "capture-disabled"
         size, = struct.unpack(">I", read_exact(stream, 4))
         if not 0 < size <= 65536:
@@ -56,23 +62,23 @@ def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, c
                 raise ValueError("Düzen sürümü geçersiz")
             save_layout(layout_config.validate(document.get("displays")))
         except (ValueError, OSError, EOFError):
-            stream.write(b"\x00");stream.flush()
+            stream.write(b"\x00");_flush(stream)
             return "layout-rejected"
-        stream.write(b"\x05");stream.flush()
+        stream.write(b"\x05");_flush(stream)
         return "layout-saved"
     if request == DISPLAYS_REQUEST and get_displays is not None:
         data = json.dumps(get_displays(), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(data) > 65536:
             raise ValueError("Ekran listesi çok büyük")
         stream.write(b"\x03" + struct.pack(">I", len(data)) + data)
-        stream.flush()
+        _flush(stream)
         return "displays-sent"
     if request != REQUEST:
         return "invalid-request"
     sink = make_sink()
     try:
         stream.write(b"\x06" if getattr(sink, "absolute_supported", False) is True else b"\x02")
-        stream.flush()
+        _flush(stream)
     except Exception:
         sink.close()
         raise

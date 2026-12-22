@@ -43,6 +43,10 @@ class MouseClientTests(unittest.TestCase):
             self.assertEqual(sock.sendall.call_args.args[0], protocol.encode(protocol.RELATIVE, 5, -4))
             client.close()
 
+            sock.recv.return_value = b"\x06"
+            client_abs = mouse_client.MouseClient.connect(pair)
+            client_abs.close()
+
 
 if __name__ == "__main__":
     unittest.main()

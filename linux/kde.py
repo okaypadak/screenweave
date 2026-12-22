@@ -90,8 +90,8 @@ def _install_executable(src, dest):
     update.replace(dest)
 
 
-def install():
-    if not shutil.which("plasma-apply-wallpaperimage"):
+def install(require_wallpaper=True, enable_wallpaper=True, enable_dim=True, enable_tray=True, quiet=False):
+    if require_wallpaper and not shutil.which("plasma-apply-wallpaperimage"):
         raise SystemExit("plasma-apply-wallpaperimage bulunamadı. KDE Plasma araçlarını kontrol et.")
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     _migrate_legacy_data(LEGACY_ROOT, ROOT)
@@ -107,11 +107,12 @@ def install():
         (ROOT / name).chmod(0o600)
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     icon = source / "screenweave.png"
-    if not icon.exists():
+    if not icon.is_file():
         icon = source.parent / "assets/screenweave.png"
-    destination = data / "icons/hicolor/256x256/apps/screenweave.png"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(icon, destination)
+    if icon.is_file():
+        destination = data / "icons/hicolor/256x256/apps/screenweave.png"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(icon, destination)
 
     LIBEXEC.mkdir(parents=True, exist_ok=True)
     _install_executable(source / "screenweave-dim.py", LIBEXEC / "screenweave-dim")
@@ -151,21 +152,32 @@ def install():
         (systemd_dir / legacy_unit).unlink(missing_ok=True)
     if systemctl:
         subprocess.run([systemctl, "--user", "daemon-reload"], check=False)
-        subprocess.run(
-            [systemctl, "--user", "enable", "screenweave.service", "screenweave-dim.service"],
-            check=False,
-        )
-        subprocess.run([systemctl, "--user", "restart", "screenweave.service"], check=False)
-        if swayidle_dest.exists():
+        units_to_enable = []
+        if enable_tray:
+            units_to_enable.append("screenweave.service")
+        if enable_dim:
+            units_to_enable.append("screenweave-dim.service")
+        if units_to_enable:
+            subprocess.run(
+                [systemctl, "--user", "enable", *units_to_enable],
+                check=False,
+            )
+        if enable_tray:
+            subprocess.run([systemctl, "--user", "restart", "screenweave.service"], check=False)
+        if enable_dim and swayidle_dest.exists():
             subprocess.run([systemctl, "--user", "restart", "screenweave-dim.service"], check=False)
 
     auto = config_home / "autostart"
     auto.mkdir(parents=True, exist_ok=True)
-    (auto / "screenweave-wallpaper.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=ScreenWeave\nIcon=screenweave\nOnlyShowIn=KDE;\nExec=python3 \"" + str(ROOT / "kde.py") + "\" --watch\n"
-    )
+    if enable_wallpaper:
+        (auto / "screenweave-wallpaper.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=ScreenWeave\nIcon=screenweave\nOnlyShowIn=KDE;\nExec=python3 \"" + str(ROOT / "kde.py") + "\" --watch\n"
+        )
+    else:
+        (auto / "screenweave-wallpaper.desktop").unlink(missing_ok=True)
     (auto / "ekran-karart.desktop").unlink(missing_ok=True)
-    print("Kuruldu. ScreenWeave servisleri hazır.")
+    if not quiet:
+        print("Kuruldu. ScreenWeave servisleri hazır.")
 if __name__=="__main__":
     os.umask(0o077)
     if sys.argv[1:]==["--install"]:

@@ -78,5 +78,21 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual((doc["displays"][1]["x"], doc["displays"][1]["y"]), (100, 25))
 
 
+    def test_load_or_default_creates_missing_file_and_reuses_existing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "nested" / "display-layout.json"
+            created = layout_config.load_or_default(path, self.local, self.remote)
+            self.assertTrue(path.is_file())
+            self.assertEqual(created, layout_config.default_layout(self.local, self.remote))
+            created[1]["y"] = 42
+            layout_config.save(path, created)
+            reused = layout_config.load_or_default(
+                path,
+                lambda: self.fail("should not recompute local when file exists"),
+                lambda: self.fail("should not recompute remote when file exists"),
+            )
+            self.assertEqual(reused[1]["y"], 42)
+
+
 if __name__ == "__main__":
     unittest.main()

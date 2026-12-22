@@ -54,7 +54,7 @@ class MouseClient:
     def connect(cls, pairing_path):
         sock = open_paired(pairing_path, REQUEST)
         try:
-            if sock.recv(1) != b"\x02":
+            if sock.recv(1) not in (b"\x02", b"\x06"):
                 raise ConnectionError("Sunucuda fare kontrolü kapalı veya desteklenmiyor")
             return cls(sock)
         except BaseException:

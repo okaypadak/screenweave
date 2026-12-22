@@ -72,6 +72,7 @@ class ScreenWeaveTray:
         self.menu.addAction("Duvar kâğıdını güncelle", self.sync_wallpaper)
         self.menu.addAction("Sunucu eşleştirme bilgilerini kopyala", self.copy_pairing)
         self.menu.addAction("Ağ ayarları…", self.configure_network)
+        self.menu.addAction("Sunucu…", self.open_server)
         self.menu.addAction("Fare paylaşımı", self.open_mouse_sharing)
         self.menu.addSeparator()
         self.autostart = self.menu.addAction("Oturum açınca başlat")
@@ -85,6 +86,7 @@ class ScreenWeaveTray:
         self.tray.activated.connect(self.on_tray_activated)
         self.process = QProcess(app)
         self.sharing_process = QProcess(app)
+        self.server_process = QProcess(app)
         self.process.finished.connect(self.operation_finished)
         self.process.errorOccurred.connect(self.operation_error)
         self.timer = QTimer(app)
@@ -144,23 +146,30 @@ class ScreenWeaveTray:
         ):
             self.open_mouse_sharing()
 
-    def open_mouse_sharing(self):
-        if self.sharing_process.state() != QProcess.ProcessState.NotRunning:
+    def _launch_gtk(self, proc, args, title):
+        if proc.state() != QProcess.ProcessState.NotRunning:
             return
         script = DATA_ROOT / "mouse-sharing-gtk.py"
         if not script.is_file():
-            self.notify_error("Fare paylaşımı arayüzü kurulu değil.")
+            self.notify_error(f"{title} arayüzü kurulu değil.")
             return
-        self.sharing_process.start(sys.executable, [str(script)])
-        if not self.sharing_process.waitForStarted(2000):
-            self.notify_error("Fare paylaşımı arayüzü açılamadı.")
+        proc.start(sys.executable, [str(script), *args])
+        if not proc.waitForStarted(2000):
+            self.notify_error(f"{title} arayüzü açılamadı.")
+
+    def open_server(self):
+        self._launch_gtk(self.server_process, ["--page", "server"], "Sunucu")
+
+    def open_mouse_sharing(self):
+        self._launch_gtk(self.sharing_process, ["--page", "client"], "Fare paylaşımı")
 
     def exit_app(self):
-        if self.sharing_process.state() != QProcess.ProcessState.NotRunning:
-            self.sharing_process.terminate()
-            if not self.sharing_process.waitForFinished(2000):
-                self.sharing_process.kill()
-                self.sharing_process.waitForFinished(1000)
+        for proc in (self.sharing_process, self.server_process):
+            if proc.state() != QProcess.ProcessState.NotRunning:
+                proc.terminate()
+                if not proc.waitForFinished(2000):
+                    proc.kill()
+                    proc.waitForFinished(1000)
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.terminate()
             self.process.waitForFinished(1000)

@@ -38,6 +38,8 @@ class CaptureReceiver:
         error = None
         try:
             sock = open_paired(self.path, LAYOUT_REQUEST if self.layout is not None else REQUEST)
+            if hasattr(sock, "settimeout"):
+                sock.settimeout(300)
             with self.lock:
                 if self.stop.is_set():
                     sock.close()

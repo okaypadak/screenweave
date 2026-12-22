@@ -102,3 +102,16 @@ def load(path):
     if not isinstance(document, dict) or document.get("version") != 1:
         raise ValueError("Ekran düzeni sürümü desteklenmiyor")
     return validate(document.get("displays"))
+
+
+def load_or_default(path, local, remote):
+    """Load saved layout or build and persist the default layout when missing."""
+    try:
+        return load(path)
+    except FileNotFoundError:
+        entries = default_layout(
+            local() if callable(local) else local,
+            remote() if callable(remote) else remote,
+        )
+        save(path, entries)
+        return entries

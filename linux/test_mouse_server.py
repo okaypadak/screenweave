@@ -98,6 +98,26 @@ class ServerTests(unittest.TestCase):
             rejected = request(layout, key=bytes(32))
             self.assertEqual(mouse_server.serve_peer(rejected, token, MagicMock(), save_layout=server.save_layout), "invalid-token")
 
+    def test_serve_peer_works_without_flush_method(self):
+        class NoFlushStream:
+            def __init__(self, data):
+                self.source = io.BytesIO(data)
+                self.output = io.BytesIO()
+
+            def read(self, count):
+                return self.source.read(count)
+
+            def write(self, data):
+                self.output.write(data)
+
+        token = bytes(range(32))
+        sink = MagicMock()
+        stream = NoFlushStream(token + mouse_server.REQUEST + p.encode(p.RELATIVE, 7, -3))
+        self.assertEqual(mouse_server.serve_peer(stream, token, lambda: sink), "ended")
+        self.assertEqual(stream.output.getvalue(), b"\x02")
+        sink.apply.assert_called_once_with((p.RELATIVE, 7, -3, 0))
+        sink.close.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,6 +40,21 @@ class ReceiverTests(unittest.TestCase):
         pointer.close.assert_called_once()
         finished.assert_called_once()
 
+    def test_receive_extends_socket_timeout_for_wait(self):
+        class TimeoutFakeSocket(FakeSocket):
+            def __init__(self, data):
+                super().__init__(data)
+                self.timeout = 6
+
+            def settimeout(self, value):
+                self.timeout = value
+
+        sock = TimeoutFakeSocket(b"\x04")
+        receiver = CaptureReceiver("pair", MagicMock(), lambda *args: None, MagicMock())
+        with patch("capture_receiver.open_paired", return_value=sock):
+            receiver._receive()
+        self.assertEqual(sock.timeout, 300)
+
 
 if __name__ == "__main__":
     unittest.main()
