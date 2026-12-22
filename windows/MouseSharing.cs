@@ -402,8 +402,10 @@ static class MouseSharing {
         var s3MouseRecv = new CheckBox { Text = "Linux'tan bu bilgisayara fare kontrolüne izin ver", Location = new Point(16, 44), Size = new Size(550, 24) };
         var s3MouseSend = new CheckBox { Text = "Windows faresinin Linux'a gönderilmesine izin ver", Location = new Point(16, 70), Size = new Size(550, 24) };
         var s3ToggleBtn = StylePrimary(new Button { Text = "Sunucuyu başlat", Location = new Point(16, 102), Size = new Size(185, 36), Font = fontBold });
-        var s3InfoLbl = new Label { ForeColor = TextMuted, Location = new Point(212, 104), Size = new Size(358, 36) };
-        s3Card.Controls.AddRange(new Control[] { s3Title, s3Badge, s3MouseRecv, s3MouseSend, s3ToggleBtn, s3InfoLbl });
+        var s3LogBtn = StyleSecondary(new Button { Text = "Günlük…", Location = new Point(484, 104), Size = new Size(86, 32) });
+        var s3InfoLbl = new Label { ForeColor = TextMuted, Location = new Point(212, 104), Size = new Size(264, 36) };
+        s3Card.Controls.AddRange(new Control[] { s3Title, s3Badge, s3MouseRecv, s3MouseSend, s3ToggleBtn, s3InfoLbl, s3LogBtn });
+        s3LogBtn.Click += delegate { OpenLogDialog(window); };
         s3Card.Height = 152;
         serverFlow.Controls.Add(s3Card);
 
@@ -968,6 +970,59 @@ static class MouseSharing {
         string savedRole = SetupConfig.LoadRole();
         showView(savedRole);
         return window;
+    }
+
+    static void OpenLogDialog(Form owner) {
+        using (var dialog = new Form()) {
+            dialog.Text = "ScreenWeave — Tanı günlüğü";
+            dialog.StartPosition = FormStartPosition.CenterParent;
+            dialog.ClientSize = new Size(760, 440);
+            dialog.MinimumSize = new Size(560, 320);
+            dialog.Font = new Font("Segoe UI", 9f);
+            var box = new TextBox {
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Both,
+                WordWrap = false,
+                Font = new Font("Consolas", 8.5f),
+                Location = new Point(12, 12),
+                Size = new Size(736, 376),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                Text = WallpaperServer.ReadRecentLogs(400)
+            };
+            var refreshBtn = StylePrimary(new Button {
+                Text = "Yenile",
+                Location = new Point(12, 396),
+                Size = new Size(100, 32),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+            });
+            var clearBtn = StyleSecondary(new Button {
+                Text = "Temizle",
+                Location = new Point(120, 396),
+                Size = new Size(100, 32),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+            });
+            var closeBtn = StyleSecondary(new Button {
+                Text = "Kapat",
+                Location = new Point(648, 396),
+                Size = new Size(100, 32),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right
+            });
+            refreshBtn.Click += delegate {
+                box.Text = WallpaperServer.ReadRecentLogs(400);
+                box.SelectionStart = box.TextLength;
+                box.ScrollToCaret();
+            };
+            clearBtn.Click += delegate {
+                WallpaperServer.ClearLogs();
+                box.Text = WallpaperServer.ReadRecentLogs(400);
+            };
+            closeBtn.Click += delegate { dialog.Close(); };
+            dialog.Controls.AddRange(new Control[] { box, refreshBtn, clearBtn, closeBtn });
+            box.SelectionStart = box.TextLength;
+            box.ScrollToCaret();
+            dialog.ShowDialog(owner);
+        }
     }
 
     static void OpenDisplayModesDialog(Form owner) {

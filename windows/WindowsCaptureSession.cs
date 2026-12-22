@@ -19,7 +19,14 @@ static class WindowsCaptureSession {
         if(dispatcher==null || dispatcher.IsDisposed)throw new InvalidOperationException("Fare yakalama arayüzü kullanılamıyor.");
         var transitions=layout==null?null:DisplayLayout.Transitions(layout);
         if(transitions!=null && transitions.Count==0)throw new InvalidOperationException("Windows ve Linux ekranları ortak bir kenarda birleşmiyor.");
-        using(var queue=new BlockingCollection<MouseProtocol.Event>(256))
+        if(transitions!=null) {
+            var summary=new List<string>();
+            foreach(var tr in transitions) summary.Add(tr.source.id+":"+tr.edge+"["+tr.start+".."+tr.end+"]->"+tr.target.id);
+            WallpaperServer.Log("capture-armed transitions="+string.Join(";",summary.ToArray()));
+        } else {
+            WallpaperServer.Log("capture-immediate");
+        }
+        using(var queue=new BlockingCollection<MouseProtocol.Event>(2048))
         using(var ready=new ManualResetEvent(false)) {
             WindowsMouseCapture capture=null;
             Form owner=dispatcher as Form;
@@ -67,17 +74,46 @@ static class WindowsCaptureSession {
                 if(startupError!=null)throw new InvalidOperationException("Fare yakalama başlatılamadı.",startupError);
                 if(sendAcknowledgement){stream.WriteByte(4);stream.Flush();}
                 var elapsed=Stopwatch.StartNew();
+                var batch=new List<MouseProtocol.Event>(64);
+                var writeBuffer=new MemoryStream(MouseProtocol.Size*64);
                 while(elapsed.Elapsed < TimeSpan.FromMinutes(5)) {
                     long started=Interlocked.Read(ref activatedAt);
-                    if(started!=0 && (Stopwatch.GetTimestamp()-started)/(double)Stopwatch.Frequency>=30)break;
+                    if(started!=0 && (Stopwatch.GetTimestamp()-started)/(double)Stopwatch.Frequency>=30) {
+                        WallpaperServer.Log("capture-active-timeout-30s");
+                        break;
+                    }
                     MouseProtocol.Event e;
                     if(!queue.TryTake(out e,500)) {
                         if(queue.IsCompleted)throw new IOException("Fare yakalama durdu.",startupError);
                         e=new MouseProtocol.Event(MouseProtocol.Heartbeat,0,0,0);
                     }
-                    var payload=MouseProtocol.Encode(e);
-                    stream.Write(payload,0,payload.Length);stream.Flush();
+                    batch.Clear();
+                    batch.Add(e);
+                    MouseProtocol.Event next;
+                    while(batch.Count<64 && queue.TryTake(out next,0)) {
+                        int lastIndex=batch.Count-1;
+                        var last=batch[lastIndex];
+                        if(last.Kind==MouseProtocol.LogicalAbsolute && next.Kind==MouseProtocol.LogicalAbsolute) {
+                            batch[lastIndex]=next;
+                        } else if(last.Kind==MouseProtocol.Relative && next.Kind==MouseProtocol.Relative &&
+                                  Math.Abs((long)last.X+next.X)<=32767 && Math.Abs((long)last.Y+next.Y)<=32767) {
+                            batch[lastIndex]=new MouseProtocol.Event(MouseProtocol.Relative,last.X+next.X,last.Y+next.Y,0);
+                        } else {
+                            batch.Add(next);
+                        }
+                    }
+                    writeBuffer.SetLength(0);
+                    for(int i=0;i<batch.Count;i++) {
+                        var payload=MouseProtocol.Encode(batch[i]);
+                        writeBuffer.Write(payload,0,payload.Length);
+                    }
+                    stream.Write(writeBuffer.GetBuffer(),0,(int)writeBuffer.Length);
+                    stream.Flush();
                 }
+                WallpaperServer.Log("capture-ended elapsed="+elapsed.Elapsed.TotalSeconds.ToString("0.0")+"s");
+            } catch(Exception ex) {
+                WallpaperServer.Log("capture-session-error "+ex.GetType().Name+": "+ex.Message);
+                throw;
             } finally {
                 lock(gate) { cancelled=true; }
                 if(displayChanged!=null)Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=displayChanged;

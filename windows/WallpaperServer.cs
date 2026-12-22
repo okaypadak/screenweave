@@ -86,6 +86,7 @@ sealed class WallpaperServer : IDisposable {
     static readonly byte[] CaptureRequest = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v1..........");
     static readonly byte[] CaptureLayoutRequest = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v2..........");
     static readonly byte[] LayoutPut = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.LayoutPut.v1........");
+    static readonly byte[] LogPushRequest = System.Text.Encoding.ASCII.GetBytes("ScreenWeave.LogPush.v1..........");
     public void Start(){
         if(!Configured) throw new InvalidOperationException("Önce KDE ağ ayarlarından adresleri kaydet.");
         allowed=IPAddress.Parse(File.ReadAllText(PathFor("peer.txt")).Trim());
@@ -124,11 +125,29 @@ sealed class WallpaperServer : IDisposable {
                 string json=new System.Text.UTF8Encoding(false,true).GetString(Read(stream,length));
                 layout=DisplayLayout.Deserialize(json);
                 if(!DisplayLayout.MatchesLocalWindows(layout))throw new InvalidDataException("Windows ekranları değişti.");
-            }catch(ArgumentException){stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
-            catch(InvalidDataException){stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
-            catch(InvalidOperationException){stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
-            catch(IOException){stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
+            }catch(ArgumentException ex){Log("capture-invalid-layout: "+ex.Message);stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
+            catch(InvalidDataException ex){Log("capture-invalid-layout: "+ex.Message);stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
+            catch(InvalidOperationException ex){Log("capture-invalid-layout: "+ex.Message);stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
+            catch(IOException ex){Log("capture-invalid-layout: "+ex.Message);stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
+            Log("capture-v2-accepted displays="+layout.Count);
             captureLayout(stream,layout);return "capture-ended";
+        }
+        bool logPushRequest=true;
+        for(int i=0;i<32;i++)if(previous[i]!=LogPushRequest[i])logPushRequest=false;
+        if(logPushRequest){
+            try{
+                int length=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(Read(stream,4),0));
+                if(length<=0 || length>65536)throw new InvalidDataException("Log boyutu geçersiz.");
+                string text=new System.Text.UTF8Encoding(false,true).GetString(Read(stream,length));
+                foreach(string rawLine in text.Replace("\r\n","\n").Split('\n')){
+                    string line=rawLine.Trim();
+                    if(line.Length>0)Log("[linux] "+line);
+                }
+                stream.WriteByte(7);stream.Flush();return "log-received";
+            }catch(Exception ex){
+                if(!(ex is ArgumentException) && !(ex is IOException) && !(ex is InvalidDataException))throw;
+                stream.WriteByte(0);stream.Flush();return "log-rejected";
+            }
         }
         bool layoutRequest=true;
         for(int i=0;i<32;i++)if(previous[i]!=LayoutPut[i])layoutRequest=false;
@@ -185,6 +204,38 @@ sealed class WallpaperServer : IDisposable {
         var size=BitConverter.GetBytes(IPAddress.HostToNetworkOrder(data.Length));
         stream.Write(size,0,4);stream.Write(data,0,data.Length);
         return "sent";
+    }
+    static readonly object logLock = new object();
+    public static string ReadRecentLogs(int maxLines) {
+        try {
+            string path = PathFor("mouse-debug.log");
+            lock (logLock) {
+                if (!File.Exists(path)) return "Henüz tanı kaydı yok.";
+                var lines = File.ReadAllLines(path);
+                if (lines.Length == 0) return "Henüz tanı kaydı yok.";
+                int start = Math.Max(0, lines.Length - maxLines);
+                return string.Join(Environment.NewLine, lines, start, lines.Length - start);
+            }
+        } catch (IOException ex) { return "Günlük okunamadı: " + ex.Message; }
+    }
+    public static void ClearLogs() {
+        try {
+            string path = PathFor("mouse-debug.log");
+            lock (logLock) {
+                if (File.Exists(path)) File.WriteAllText(path, "");
+            }
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+    public static void Log(string message) {
+        try {
+            string path = PathFor("mouse-debug.log");
+            lock (logLock) {
+                if (File.Exists(path) && new FileInfo(path).Length > 262144) {
+                    File.WriteAllText(path, "");
+                }
+                File.AppendAllText(path, DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine);
+            }
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
     string lastStatus;
     DateTime lastUpdate;
@@ -265,7 +316,7 @@ sealed class WallpaperServer : IDisposable {
                     Status(Reply(ssl,token,Panorama.Laptop,mouse,capture,captureLayout));
                 }
             }
-        }catch(Exception ex){if(!stopping){Status(ex.GetType().Name);System.Diagnostics.Debug.WriteLine(ex);}}
+        }catch(Exception ex){if(!stopping){Status(ex.GetType().Name);Log("server-error "+ex.GetType().Name+": "+ex.Message);System.Diagnostics.Debug.WriteLine(ex);}}
         finally{lock(clientsLock){clients.Remove(client);Monitor.PulseAll(clientsLock);}}
     }
     public void Dispose(){

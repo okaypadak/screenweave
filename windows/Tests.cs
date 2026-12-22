@@ -93,6 +93,17 @@ class Tests {
             if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="layout-rejected" || duplex.Output.ToArray()[0]!=0)
                 throw new System.Exception("Invalid layout was not rejected");
         }
+        var logPushRequest=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.LogPush.v1..........");
+        var logText=System.Text.Encoding.UTF8.GetBytes("test-linux-log");
+        var logPacket=new byte[68+logText.Length];
+        System.Buffer.BlockCopy(secretMouse,0,logPacket,0,32);
+        System.Buffer.BlockCopy(logPushRequest,0,logPacket,32,32);
+        System.Buffer.BlockCopy(System.BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(logText.Length)),0,logPacket,64,4);
+        System.Buffer.BlockCopy(logText,0,logPacket,68,logText.Length);
+        using(var duplex=new DuplexStream(logPacket)){
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="log-received" || duplex.Output.ToArray()[0]!=7)
+                throw new System.Exception("Log push request failed");
+        }
         var captureRequest=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v1..........");
         var capturePacket=new byte[64];System.Buffer.BlockCopy(secretMouse,0,capturePacket,0,32);System.Buffer.BlockCopy(captureRequest,0,capturePacket,32,32);
         using(var duplex=new DuplexStream(capturePacket)){

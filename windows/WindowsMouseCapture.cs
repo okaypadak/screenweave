@@ -47,6 +47,12 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
     List<DisplayLayout.Display> layout;
     SharedVirtualPointer virtualPointer;
     readonly HashSet<int> forwardedButtons=new HashSet<int>();
+    long lastTransitionTicks;
+    const long HandoffGraceMs=150;
+    static bool ElapsedMs(long sinceTicks,long thresholdMs) {
+        if(sinceTicks==0)return true;
+        return (System.Diagnostics.Stopwatch.GetTimestamp()-sinceTicks)*1000L/System.Diagnostics.Stopwatch.Frequency>=thresholdMs;
+    }
 
     public WindowsMouseCapture(Action<MouseProtocol.Event> enqueueEvent, Action<Exception> onFailure) {
         if(enqueueEvent==null || onFailure==null)throw new ArgumentNullException();
@@ -128,14 +134,23 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
                     var header=(RawHeader)Marshal.PtrToStructure(buffer,typeof(RawHeader));
                     if(header.type==0 && read>=headerSize+24){
                         var mouse=(RawMouse)Marshal.PtrToStructure(IntPtr.Add(buffer,(int)headerSize),typeof(RawMouse));
-                        if(!forwarding && edgeProbe!=null && (mouse.flags&1)==0 && ButtonsReleased()){
+                        if(!forwarding && edgeProbe!=null && (mouse.flags&1)==0 && ButtonsReleased() && ElapsedMs(lastTransitionTicks,HandoffGraceMs)){
                             Point cursor;
                             if(GetCursorPos(out cursor)){
                                 Point? destination=edgeProbe(cursor,mouse.x,mouse.y);
                                 if(destination.HasValue){
                                     virtualPointer=new SharedVirtualPointer(layout,destination.Value);
+                                    Point ignored;
+                                    // Carry initial crossing motion inward so we do not sit on the
+                                    // 0px return boundary and immediately bounce back to Windows.
+                                    int nudgeX=mouse.x==0?0:(mouse.x>0?Math.Max(mouse.x,4):Math.Min(mouse.x,-4));
+                                    int nudgeY=mouse.y==0?0:(mouse.y>0?Math.Max(mouse.y,4):Math.Min(mouse.y,-4));
+                                    if(nudgeX!=0 || nudgeY!=0)virtualPointer.Move(nudgeX,nudgeY,false,out ignored);
+                                    Point entry=virtualPointer.LinuxPoint;
                                     BeginForwarding();
-                                    enqueue(new MouseProtocol.Event(MouseProtocol.LogicalAbsolute,destination.Value.X,destination.Value.Y,0));
+                                    lastTransitionTicks=System.Diagnostics.Stopwatch.GetTimestamp();
+                                    WallpaperServer.Log("edge-enter cursor="+cursor.X+","+cursor.Y+" d="+mouse.x+","+mouse.y+" dest="+destination.Value.X+","+destination.Value.Y+" entry="+entry.X+","+entry.Y);
+                                    enqueue(new MouseProtocol.Event(MouseProtocol.LogicalAbsolute,entry.X,entry.Y,0));
                                     onActivated();
                                 }
                             }
@@ -143,9 +158,12 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
                             foreach(var e in Translate(mouse.flags,mouse.buttons,mouse.data,mouse.x,mouse.y)){
                                 if(virtualPointer!=null && e.Kind==MouseProtocol.Relative){
                                     Point local;
-                                    if(virtualPointer.Move(e.X,e.Y,forwardedButtons.Count==0,out local)){
+                                    bool allowReturn=forwardedButtons.Count==0 && ElapsedMs(lastTransitionTicks,HandoffGraceMs);
+                                    if(virtualPointer.Move(e.X,e.Y,allowReturn,out local)){
                                         EndForwarding();
                                         virtualPointer=null;
+                                        lastTransitionTicks=System.Diagnostics.Stopwatch.GetTimestamp();
+                                        WallpaperServer.Log("edge-return local="+local.X+","+local.Y);
                                         if(!SetCursorPos(local.X,local.Y))throw new Win32Exception(Marshal.GetLastWin32Error());
                                         onReturned();
                                         break;
@@ -160,7 +178,7 @@ sealed class WindowsMouseCapture : NativeWindow, IDisposable {
                         }
                     }
                 } finally { Marshal.FreeHGlobal(buffer); }
-            } catch(Exception error) { forwarding=false;edgeProbe=null;try{failure(error);}catch{} }
+            } catch(Exception error) { WallpaperServer.Log("capture-wndproc-error "+error.GetType().Name+": "+error.Message); forwarding=false;edgeProbe=null;try{failure(error);}catch{} }
         }
         base.WndProc(ref message);
     }

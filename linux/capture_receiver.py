@@ -5,7 +5,7 @@ import socket
 import struct
 import threading
 import mouse_protocol
-from mouse_client import open_paired
+from mouse_client import open_paired, send_log
 
 REQUEST = b"ScreenWeave.Capture.v1.........."
 LAYOUT_REQUEST = b"ScreenWeave.Capture.v2.........."
@@ -27,6 +27,8 @@ class CaptureReceiver:
         self.worker = None
         self.closed = False
         self.layout = layout
+        self.applied_count = 0
+        self.first_motion_logged = False
 
     def start(self):
         self.worker = threading.Thread(target=self._receive, daemon=True)
@@ -83,7 +85,10 @@ class CaptureReceiver:
                     raise ValueError("Ekran düzeni boyutu geçersiz")
                 sock.sendall(struct.pack(">I", len(data)) + data)
             if sock.recv(1) != b"\x04":
+                send_log(self.path, "capture-rejected-by-windows")
                 raise ConnectionError("Windows fare gönderimini kabul etmedi")
+            send_log(self.path, "capture-ack-received layout=" + ("on" if self.layout is not None else "off") +
+                     " streams=" + str(getattr(self.pointer, "streams", [])))
             self._report("Karşı fareye bağlı; geçiş bekleniyor.")
             while not self.stop.is_set():
                 data = bytearray()
@@ -100,6 +105,10 @@ class CaptureReceiver:
                 except queue.Full:
                     raise RuntimeError("Fare aktarım kuyruğu doldu")
                 self._schedule()
+        except Exception as exc:
+            if not self.stop.is_set():
+                send_log(self.path, "capture-recv-error " + type(exc).__name__ + ": " + str(exc))
+            raise
         finally:
             with self.lock:
                 if self.sock is sock:
@@ -142,7 +151,14 @@ class CaptureReceiver:
                 except queue.Empty:
                     break
                 self.pointer.apply(event)
+                self.applied_count += 1
+                if not self.first_motion_logged and event[0] in (mouse_protocol.RELATIVE, mouse_protocol.LOGICAL_ABSOLUTE):
+                    self.first_motion_logged = True
+                    send_log(self.path, "first-event kind={} x={} y={}".format(event[0], event[1], event[2]))
+                elif self.applied_count % 200 == 0:
+                    send_log(self.path, "events-applied=" + str(self.applied_count))
         except Exception as exc:
+            send_log(self.path, "pointer-apply-error " + type(exc).__name__ + ": " + str(exc))
             self._finish(str(exc))
             return False
         with self.lock:

@@ -10,6 +10,29 @@ import threading
 import mouse_protocol
 
 REQUEST = b"ScreenWeave.Mouse.v1............"
+LOG_PUSH_REQUEST = b"ScreenWeave.LogPush.v1.........."
+
+
+def send_log(pairing_path, message):
+    """Best-effort async log push to the paired Windows server."""
+    if not pairing_path or not message:
+        return
+    payload = str(message).encode("utf-8", errors="replace")[:65536]
+    if not payload:
+        return
+
+    def worker():
+        try:
+            sock = open_paired(pairing_path, LOG_PUSH_REQUEST)
+            try:
+                sock.sendall(struct.pack(">I", len(payload)) + payload)
+                sock.recv(1)
+            finally:
+                sock.close()
+        except Exception:
+            pass
+
+    threading.Thread(target=worker, daemon=True).start()
 
 
 def open_paired(pairing_path, request):
