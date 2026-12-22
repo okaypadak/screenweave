@@ -29,6 +29,7 @@ static class WindowsCaptureSession {
         using(var queue=new BlockingCollection<MouseProtocol.Event>(2048))
         using(var ready=new ManualResetEvent(false)) {
             WindowsMouseCapture capture=null;
+            ClipboardSync clipboard=null;
             Form owner=dispatcher as Form;
             FormClosingEventHandler closing=null;
             EventHandler displayChanged=null;
@@ -43,6 +44,7 @@ static class WindowsCaptureSession {
                         capture=new WindowsMouseCapture(delegate(MouseProtocol.Event e) {
                             if(!queue.TryAdd(e))throw new InvalidOperationException("Fare aktarım kuyruğu doldu.");
                         },delegate(Exception e){startupError=e;queue.CompleteAdding();});
+                        clipboard=new ClipboardSync(null);
                         if(layout==null) {
                             capture.BeginForwarding();
                             Interlocked.Exchange(ref activatedAt,Stopwatch.GetTimestamp());
@@ -65,7 +67,7 @@ static class WindowsCaptureSession {
                             }); } catch(InvalidOperationException) { }
                         };
                         Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=displayChanged;
-                    } catch(Exception e) { startupError=e; if(capture!=null){capture.Dispose();capture=null;} }
+                    } catch(Exception e) { startupError=e; if(clipboard!=null){clipboard.Dispose();clipboard=null;} if(capture!=null){capture.Dispose();capture=null;} }
                     finally { ready.Set(); }
                 }
             });
@@ -122,6 +124,7 @@ static class WindowsCaptureSession {
                 if(!dispatcher.IsDisposed) {
                     try { dispatcher.Invoke((Action)delegate {
                         if(owner!=null && closing!=null)owner.FormClosing-=closing;
+                        if(clipboard!=null){clipboard.Dispose();clipboard=null;}
                         if(capture!=null){capture.Dispose();capture=null;}
                     }); }
                     catch(ObjectDisposedException) { }

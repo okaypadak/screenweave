@@ -110,6 +110,9 @@ sealed class WallpaperServer : IDisposable {
         return Reply(stream,secret,file,mouse,capture,null);
     }
     public static string Reply(Stream stream,byte[] secret,string file,Action<Stream> mouse,Action<Stream> capture,Action<Stream,List<DisplayLayout.Display>> captureLayout){
+        return Reply(stream,secret,file,mouse,capture,captureLayout,null);
+    }
+    public static string Reply(Stream stream,byte[] secret,string file,Action<Stream> mouse,Action<Stream> capture,Action<Stream,List<DisplayLayout.Display>> captureLayout,Action<string> clipboardPut){
         byte[] supplied=Read(stream,32);
         int diff=0;for(int i=0;i<32;i++)diff|=supplied[i]^secret[i];
         if(diff!=0)return "invalid-token";
@@ -131,6 +134,20 @@ sealed class WallpaperServer : IDisposable {
             catch(IOException ex){Log("capture-invalid-layout: "+ex.Message);stream.WriteByte(0);stream.Flush();return "capture-invalid-layout";}
             Log("capture-v2-accepted displays="+layout.Count);
             captureLayout(stream,layout);return "capture-ended";
+        }
+        bool clipboardPutRequest=true;
+        for(int i=0;i<32;i++)if(previous[i]!=ClipboardSync.PutRequest[i])clipboardPutRequest=false;
+        if(clipboardPutRequest){
+            try{
+                int length=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(Read(stream,4),0));
+                if(length<=0 || length>ClipboardSync.MaxBytes)throw new InvalidDataException("Pano metni boyutu geçersiz.");
+                string text=ClipboardSync.DecodePayload(Read(stream,length));
+                if(clipboardPut!=null)clipboardPut(text);
+                stream.WriteByte(ClipboardSync.AckByte);stream.Flush();return "clipboard-received";
+            }catch(Exception ex){
+                if(!(ex is ArgumentException) && !(ex is IOException) && !(ex is InvalidDataException))throw;
+                stream.WriteByte(0);stream.Flush();return "clipboard-rejected";
+            }
         }
         bool logPushRequest=true;
         for(int i=0;i<32;i++)if(previous[i]!=LogPushRequest[i])logPushRequest=false;
@@ -313,7 +330,8 @@ sealed class WallpaperServer : IDisposable {
                             };
                         }
                     }
-                    Status(Reply(ssl,token,Panorama.Laptop,mouse,capture,captureLayout));
+                    Action<string> clipboardPut=delegate(string text){ ClipboardSync.ApplyRemote(dispatcher,text); };
+                    Status(Reply(ssl,token,Panorama.Laptop,mouse,capture,captureLayout,clipboardPut));
                 }
             }
         }catch(Exception ex){if(!stopping){Status(ex.GetType().Name);Log("server-error "+ex.GetType().Name+": "+ex.Message);System.Diagnostics.Debug.WriteLine(ex);}}

@@ -124,6 +124,33 @@ class Tests {
             if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="log-received" || duplex.Output.ToArray()[0]!=7)
                 throw new System.Exception("Log push request failed");
         }
+        var clipSample="Merhaba dünya çğıöşü";
+        var clipBytes=ClipboardSync.EncodePayload(clipSample);
+        if(ClipboardSync.DecodePayload(clipBytes)!=clipSample)
+            throw new System.Exception("Clipboard payload round trip failed");
+        ClipboardSync.RememberHash(clipSample);
+        if(ClipboardSync.RememberHashIfNew(clipSample))
+            throw new System.Exception("Clipboard echo suppression failed");
+        if(!ClipboardSync.RememberHashIfNew("Yeni metin"))
+            throw new System.Exception("Clipboard change detection failed");
+        var clipPacket=new byte[68+clipBytes.Length];
+        System.Buffer.BlockCopy(secretMouse,0,clipPacket,0,32);
+        System.Buffer.BlockCopy(ClipboardSync.PutRequest,0,clipPacket,32,32);
+        System.Buffer.BlockCopy(System.BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(clipBytes.Length)),0,clipPacket,64,4);
+        System.Buffer.BlockCopy(clipBytes,0,clipPacket,68,clipBytes.Length);
+        using(var duplex=new DuplexStream(clipPacket)){
+            string gotClip=null;
+            var status=WallpaperServer.Reply(duplex,secretMouse,"unused",null,null,null,delegate(string t){gotClip=t;});
+            if(status!="clipboard-received" || gotClip!=clipSample || duplex.Output.ToArray()[0]!=ClipboardSync.AckByte)
+                throw new System.Exception("Clipboard push request failed");
+        }
+        var badClipPacket=new byte[68];
+        System.Buffer.BlockCopy(secretMouse,0,badClipPacket,0,32);
+        System.Buffer.BlockCopy(ClipboardSync.PutRequest,0,badClipPacket,32,32);
+        using(var duplex=new DuplexStream(badClipPacket)){
+            if(WallpaperServer.Reply(duplex,secretMouse,"unused")!="clipboard-rejected" || duplex.Output.ToArray()[0]!=0)
+                throw new System.Exception("Invalid clipboard push was not rejected");
+        }
         var captureRequest=System.Text.Encoding.ASCII.GetBytes("ScreenWeave.Capture.v1..........");
         var capturePacket=new byte[64];System.Buffer.BlockCopy(secretMouse,0,capturePacket,0,32);System.Buffer.BlockCopy(captureRequest,0,capturePacket,32,32);
         using(var duplex=new DuplexStream(capturePacket)){

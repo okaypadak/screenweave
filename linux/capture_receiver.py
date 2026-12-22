@@ -5,6 +5,7 @@ import socket
 import struct
 import threading
 import mouse_protocol
+import clipboard_sync
 from mouse_client import open_paired, send_log
 
 REQUEST = b"ScreenWeave.Capture.v1.........."
@@ -33,6 +34,24 @@ class CaptureReceiver:
     def start(self):
         self.worker = threading.Thread(target=self._receive, daemon=True)
         self.worker.start()
+        self.clip_worker = threading.Thread(target=self._watch_clipboard, daemon=True)
+        self.clip_worker.start()
+
+    def _watch_clipboard(self):
+        # Seed current clipboard hash so we don't push stale content on connect.
+        try:
+            initial = clipboard_sync.get_local_clipboard()
+            if initial:
+                clipboard_sync.SHARED_STATE.remember(initial)
+        except Exception:
+            return
+        while not self.stop.wait(1.0):
+            try:
+                text = clipboard_sync.get_local_clipboard()
+                if text and clipboard_sync.SHARED_STATE.remember_if_new(text):
+                    clipboard_sync.send_clipboard(self.path, text)
+            except Exception:
+                pass
 
     def _schedule(self):
         with self.lock:

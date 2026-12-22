@@ -10,12 +10,14 @@ from pathlib import Path
 import mouse_protocol
 import mouse_session
 import layout_config
+import clipboard_sync
 from server_identity import ensure_identity, server_context
 
 REQUEST = b"ScreenWeave.Mouse.v1............"
 DISPLAYS_REQUEST = b"ScreenWeave.Displays.v1........."
 LAYOUT_PUT = b"ScreenWeave.LayoutPut.v1........"
 CAPTURE_REQUEST = b"ScreenWeave.Capture.v2.........."
+CLIPBOARD_PUT = clipboard_sync.CLIPBOARD_PUT_REQUEST
 
 
 def read_exact(stream, count):
@@ -34,7 +36,7 @@ def _flush(stream):
         flush()
 
 
-def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, capture_source=None):
+def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, capture_source=None, set_clipboard=None):
     """Authenticate and process one already TLS-wrapped stream."""
     supplied = read_exact(stream, 32)
     if not hmac.compare_digest(supplied, secret):
@@ -50,6 +52,22 @@ def serve_peer(stream, secret, make_sink, get_displays=None, save_layout=None, c
         screens = json.loads(read_exact(stream, size))
         capture_source(stream, screens)
         return "capture-ended"
+    if request == CLIPBOARD_PUT:
+        try:
+            size, = struct.unpack(">I", read_exact(stream, 4))
+            if not 0 < size <= clipboard_sync.MAX_BYTES:
+                raise ValueError("Pano metni boyutu geçersiz")
+            text = clipboard_sync.decode_payload(read_exact(stream, size))
+            clipboard_sync.SHARED_STATE.remember(text)
+            if set_clipboard is not None:
+                set_clipboard(text)
+            else:
+                clipboard_sync.set_local_clipboard(text)
+        except (ValueError, OSError, EOFError):
+            stream.write(b"\x00");_flush(stream)
+            return "clipboard-rejected"
+        stream.write(clipboard_sync.ACK_BYTE);_flush(stream)
+        return "clipboard-received"
     if request == LAYOUT_PUT:
         try:
             if save_layout is None:
@@ -111,7 +129,7 @@ class PortalQueue:
             raise ValueError("Monitör konumu için portal izni yok")
         if event[0] not in (mouse_protocol.RELATIVE, mouse_protocol.BUTTON,
                             mouse_protocol.WHEEL, mouse_protocol.RELEASE_ALL,
-                            mouse_protocol.LOGICAL_ABSOLUTE):
+                            mouse_protocol.LOGICAL_ABSOLUTE, mouse_protocol.KEY):
             raise ValueError("Linux portalı bu fare olayını desteklemiyor")
         try:
             self.items.put_nowait(event)
