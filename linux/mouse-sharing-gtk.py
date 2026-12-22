@@ -149,6 +149,18 @@ def _set_pill(pill, text, state="neutral"):
         pill.add_css_class("warn")
 
 
+def _screenweave_icon_path():
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    for path in (
+        data / "icons/hicolor/256x256/apps/screenweave.png",
+        Path(__file__).resolve().with_name("screenweave.png"),
+        Path(__file__).resolve().parents[1] / "assets/screenweave.png",
+    ):
+        if path.is_file():
+            return path
+    return None
+
+
 class Application(Adw.Application):
     def __init__(self, initial_page=None):
         super().__init__(
@@ -159,6 +171,9 @@ class Application(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        GLib.set_prgname("screenweave")
+        GLib.set_application_name("ScreenWeave")
+        Gtk.Window.set_default_icon_name("screenweave")
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.DEFAULT)
         provider = Gtk.CssProvider()
         provider.load_from_data(APP_CSS)
@@ -167,11 +182,15 @@ class Application(Adw.Application):
             Gtk.StyleContext.add_provider_for_display(
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
+            icon_path = _screenweave_icon_path()
+            if icon_path is not None:
+                Gtk.IconTheme.get_for_display(display).add_search_path(str(icon_path.parent))
 
     def do_activate(self):
         window = Adw.ApplicationWindow(
             application=self, title="ScreenWeave — Kurulum ve Bağlantı"
         )
+        window.set_icon_name("screenweave")
         window.set_default_size(700, 760)
 
         toolbar = Adw.ToolbarView()
@@ -183,7 +202,17 @@ class Application(Adw.Application):
         header.pack_start(back_button)
 
         header_title = Adw.WindowTitle(title="ScreenWeave", subtitle="Kurulum ve Bağlantı")
-        header.set_title_widget(header_title)
+        icon_path = _screenweave_icon_path()
+        if icon_path is not None:
+            app_icon = Gtk.Image.new_from_file(str(icon_path))
+        else:
+            app_icon = Gtk.Image.new_from_icon_name("screenweave")
+        app_icon.set_pixel_size(22)
+        title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title_box.set_valign(Gtk.Align.CENTER)
+        title_box.append(app_icon)
+        title_box.append(header_title)
+        header.set_title_widget(title_box)
 
         displays_nav_btn = Gtk.Button(label="Ekran ayarları…")
         displays_nav_btn.set_visible(False)
