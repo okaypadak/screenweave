@@ -17,8 +17,8 @@ class Application(Gtk.Application):
         super().__init__(application_id="work.screenweave.MouseSharing")
 
     def do_activate(self):
-        window = Gtk.ApplicationWindow(application=self, title="ScreenWeave - Fare paylaşımı")
-        window.set_default_size(560, 640)
+        window = Gtk.ApplicationWindow(application=self, title="ScreenWeave - Sunucu ve İstemci")
+        window.set_default_size(600, 720)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         box.set_margin_top(24)
         box.set_margin_bottom(24)
@@ -27,6 +27,44 @@ class Application(Gtk.Application):
         scroll = Gtk.ScrolledWindow()
         scroll.set_child(box)
         window.set_child(scroll)
+
+        summary_heading = Gtk.Label(label="Sunucu ve İstemci Durumu", xalign=0)
+        summary_heading.add_css_class("title-2")
+        box.append(summary_heading)
+        summary_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+        box.append(summary_box)
+
+        server_frame = Gtk.Frame(label="Sunucu (Bu bilgisayar · Linux)")
+        server_info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        server_info_box.set_margin_top(8)
+        server_info_box.set_margin_bottom(8)
+        server_info_box.set_margin_start(10)
+        server_info_box.set_margin_end(10)
+        server_summary_status = Gtk.Label(label="Durum: Kapalı", xalign=0, wrap=True)
+        server_summary_addr = Gtk.Label(label="Adres: — : 47831", xalign=0, wrap=True)
+        server_info_box.append(server_summary_status)
+        server_info_box.append(server_summary_addr)
+        server_frame.set_child(server_info_box)
+        summary_box.append(server_frame)
+
+        client_frame = Gtk.Frame(label="İstemci (Karşı bilgisayar · Windows)")
+        client_info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        client_info_box.set_margin_top(8)
+        client_info_box.set_margin_bottom(8)
+        client_info_box.set_margin_start(10)
+        client_info_box.set_margin_end(10)
+        pair_file = Path.home() / ".local/share/ekran-karart/pair.txt"
+        client_summary_status = Gtk.Label(
+            label="Eşleştirme: Hazır" if pair_file.is_file() else "Eşleştirme: Eksik",
+            xalign=0, wrap=True,
+        )
+        client_summary_addr = Gtk.Label(label="Hedef: —", xalign=0, wrap=True)
+        client_info_box.append(client_summary_status)
+        client_info_box.append(client_summary_addr)
+        client_frame.set_child(client_info_box)
+        summary_box.append(client_frame)
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+
         heading = Gtk.Label(label="Yerel monitörler", xalign=0)
         heading.add_css_class("title-2")
         box.append(heading)
@@ -143,30 +181,53 @@ class Application(Gtk.Application):
                 pass
 
         saved_local, saved_peer = load_network()
-        box.append(Gtk.Label(label="Linux sunucu eşleştirmesi", xalign=0))
+        server_summary_addr.set_text("Adres: {}:47831".format(saved_local or "—"))
+        client_summary_addr.set_text("Hedef: {}".format(saved_peer or "—"))
+        server_section_heading = Gtk.Label(label="Linux sunucu eşleştirmesi", xalign=0)
+        server_section_heading.add_css_class("title-2")
+        box.append(server_section_heading)
         box.append(Gtk.Label(label="Linux'un yerel IPv4 adresini girerek Windows'a aktarılacak eşleştirme bilgilerini oluşturun. Bu işlem sunucuyu başlatmaz.", wrap=True, xalign=0))
         linux_address = Gtk.Entry(placeholder_text="Örnek: 192.168.1.3")
         if saved_local:
             linux_address.set_text(saved_local)
         box.append(linux_address)
+        pair_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         linux_pair_button = Gtk.Button(label="Linux eşleştirme bilgilerini oluştur")
-        box.append(linux_pair_button)
+        linux_pair_copy = Gtk.Button(label="Panoya kopyala")
+        linux_pair_copy.set_sensitive(False)
+        pair_buttons.append(linux_pair_button)
+        pair_buttons.append(linux_pair_copy)
+        box.append(pair_buttons)
         linux_pair_text = Gtk.TextView(editable=False, monospace=True, height_request=105)
         box.append(linux_pair_text)
         linux_pair_status = Gtk.Label(label="Bilgiler gizli anahtar içerir; yalnızca eşleştireceğiniz cihaza aktarın.", wrap=True, xalign=0)
         box.append(linux_pair_status)
+
+        def copy_linux_pairing(_button):
+            buffer = linux_pair_text.get_buffer()
+            text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+            if text and display:
+                display.get_clipboard().set(text)
+                linux_pair_status.set_text("Eşleştirme bilgileri panoya kopyalandı. Windows'taki Linux eşleştirme penceresine yapıştırın.")
+
+        linux_pair_copy.connect("clicked", copy_linux_pairing)
 
         def make_linux_pairing(_button):
             try:
                 from server_identity import pairing_text
                 directory = Path.home() / ".local/share/ekran-karart/mouse-server"
                 local_ip = linux_address.get_text().strip()
+                peer_ip = windows_peer.get_text().strip()
                 value = pairing_text(directory, local_ip)
-                save_network(local_ip, windows_peer.get_text().strip())
+                save_network(local_ip, peer_ip)
+                server_summary_addr.set_text("Adres: {}:47831".format(local_ip or "—"))
+                client_summary_addr.set_text("Hedef: {}".format(peer_ip or "—"))
                 linux_pair_text.get_buffer().set_text(value)
+                linux_pair_copy.set_sensitive(True)
                 linux_pair_status.set_text("Bilgileri Windows'taki Linux eşleştirme penceresine aktarın. Sunucu henüz başlatılmadı.")
             except Exception as error:
                 linux_pair_text.get_buffer().set_text("")
+                linux_pair_copy.set_sensitive(False)
                 linux_pair_status.set_text("Eşleştirme oluşturulamadı: " + str(error))
 
         linux_pair_button.connect("clicked", make_linux_pairing)
@@ -215,6 +276,7 @@ class Application(Gtk.Application):
             linux_address.set_sensitive(True)
             windows_peer.set_sensitive(True)
             edge_choice.set_sensitive(True)
+            server_summary_status.set_text("Durum: Kapalı")
             linux_pair_status.set_text(message)
 
         def toggle_linux_server(_button):
@@ -300,6 +362,9 @@ class Application(Gtk.Application):
                                              capture_source=capture_source if permit_source else None)
                         server.start()
                         linux_server_state["server"] = server
+                        server_summary_status.set_text("Durum: Dinliyor")
+                        server_summary_addr.set_text("Adres: {}:47831".format(address))
+                        client_summary_addr.set_text("Hedef: {}".format(peer))
                         status("Linux fare sunucusu dinliyor: " + address + ":47831")
                     except Exception as error:
                         stop_linux_server("Sunucu başlatılamadı: " + str(error))
@@ -315,6 +380,7 @@ class Application(Gtk.Application):
                 linux_address.set_sensitive(False)
                 windows_peer.set_sensitive(False)
                 edge_choice.set_sensitive(False)
+                server_summary_status.set_text("Durum: İzin bekleniyor…")
                 linux_pair_status.set_text("Masaüstü fare kontrol izni bekleniyor…")
                 portal.start()
             except Exception as error:

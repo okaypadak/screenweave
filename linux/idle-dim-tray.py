@@ -81,6 +81,7 @@ class IdleDimTray:
 
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setContextMenu(self.menu)
+        self.tray.activated.connect(self.on_tray_activated)
         self.process = QProcess(app)
         self.process.finished.connect(self.operation_finished)
         self.process.errorOccurred.connect(self.operation_error)
@@ -133,6 +134,13 @@ class IdleDimTray:
         if self.process.state() == QProcess.ProcessState.NotRunning:
             self.process.start(program, arguments)
             self.refresh()
+
+    def on_tray_activated(self, reason):
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self.open_mouse_sharing()
 
     def open_mouse_sharing(self):
         script = DATA_ROOT / "mouse-sharing-gtk.py"
