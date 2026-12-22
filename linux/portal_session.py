@@ -15,7 +15,9 @@ SESSION = "org.freedesktop.portal.Session"
 
 
 class PortalSession:
-    def __init__(self, bus, on_ready, on_error, on_closed=lambda: None, uint32=None, select_screens=False, boolean=None):
+    def __init__(self, bus, on_ready, on_error, on_closed=lambda: None, uint32=None,
+                 select_screens=False, boolean=None, persist_mode=None, restore_token=None,
+                 on_restore_token=None):
         if uint32 is None:
             import dbus
             uint32 = dbus.UInt32
@@ -25,6 +27,9 @@ class PortalSession:
         self.on_closed, self.uint32 = on_closed, uint32
         self.select_screens = select_screens
         self.boolean = boolean or bool
+        self.persist_mode = persist_mode
+        self.restore_token = restore_token
+        self.on_restore_token = on_restore_token
         self.proxy = bus.get_object(BUS_NAME, DESKTOP)
         self.sender = bus.get_unique_name().lstrip(":").replace(".", "_")
         self.request_path = self.request_match = self.session_match = None
@@ -61,6 +66,10 @@ class PortalSession:
             options["session_handle_token"] = self._token()
         if method == "SelectDevices":
             options["types"] = self.uint32(2)
+            if self.persist_mode is not None:
+                options["persist_mode"] = self.uint32(self.persist_mode)
+            if self.restore_token:
+                options["restore_token"] = str(self.restore_token)
         if method == "SelectSources":
             options["types"] = self.uint32(1)
             options["multiple"] = self.boolean(True)
@@ -102,6 +111,8 @@ class PortalSession:
     def _started(self, results):
         if not int(results.get("devices", 0)) & 2:
             raise RuntimeError("Fare kontrol izni verilmedi.")
+        if self.on_restore_token is not None and results.get("restore_token"):
+            self.on_restore_token(str(results["restore_token"]))
         self.pointer = PortalPointer(self.proxy, self.session, results.get("streams", ()))
         self.state = "ready"
         self.on_ready(self.pointer)

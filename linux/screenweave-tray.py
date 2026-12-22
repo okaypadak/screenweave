@@ -4,6 +4,7 @@
 import ipaddress
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -148,6 +149,12 @@ class ScreenWeaveTray:
 
     def _launch_gtk(self, proc, args, title):
         if proc.state() != QProcess.ProcessState.NotRunning:
+            pid = proc.processId()
+            if pid > 0:
+                try:
+                    os.kill(pid, signal.SIGUSR1)
+                except OSError:
+                    pass
             return
         script = DATA_ROOT / "mouse-sharing-gtk.py"
         if not script.is_file():

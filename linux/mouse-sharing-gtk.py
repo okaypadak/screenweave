@@ -6,6 +6,7 @@ import base64
 import ipaddress
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -76,6 +77,24 @@ ROLE_FILE = DATA_ROOT / "role.txt"
 PAIR_FILE = DATA_ROOT / "pair.txt"
 LAYOUT_PATH = DATA_ROOT / "display-layout.json"
 NETWORK_FILE = DATA_ROOT / "mouse-server/network.json"
+PORTAL_TOKEN_FILE = DATA_ROOT / "portal-restore-token.txt"
+
+
+def _load_portal_token():
+    try:
+        token = PORTAL_TOKEN_FILE.read_text(encoding="utf-8").strip()
+        return token or None
+    except OSError:
+        return None
+
+
+def _save_portal_token(token):
+    try:
+        DATA_ROOT.mkdir(parents=True, exist_ok=True)
+        PORTAL_TOKEN_FILE.write_text(token, encoding="utf-8")
+        PORTAL_TOKEN_FILE.chmod(0o600)
+    except OSError:
+        pass
 
 
 def _clear_group(group, rows):
@@ -1223,10 +1242,12 @@ class Application(Adw.Application):
                         GLib.idle_add,
                         lambda error: stop_receiving(error or "Fare oturumu sona erdi."),
                         layout,
+                        on_status=lambda message: receive_status_row.set_subtitle(message),
+                        auto_reconnect=True,
                     )
                     receiving["receiver"] = receiver
                     receive_status_row.set_subtitle(
-                        "Karşı fareye bağlanılıyor; geçiş beklemesi en fazla beş dakika sürer."
+                        "Karşı fareye bağlanılıyor; geçiş beklemesi süresiz."
                     )
                     receiver.start()
 
@@ -1236,6 +1257,9 @@ class Application(Adw.Application):
                     lambda error: stop_receiving("İzin alınamadı: " + error),
                     lambda: stop_receiving("Masaüstü izni kapattı."),
                     select_screens=use_layout,
+                    persist_mode=2,
+                    restore_token=_load_portal_token(),
+                    on_restore_token=_save_portal_token,
                 )
                 receiving["portal"] = portal
                 receive_button.set_label("Fare alımını durdur")
@@ -1249,14 +1273,27 @@ class Application(Adw.Application):
 
         receive_button.connect("clicked", toggle_receiving)
 
-        def closing(*_args):
+        def shutdown_and_quit(*_args):
             window_closed[0] = True
             if runtime[0] is not None:
                 runtime[0].close()
                 runtime[0] = None
             stop_receiving()
             stop_linux_server()
+            self.quit()
             return False
+
+        def show_window(*_args):
+            window.set_visible(True)
+            window.present()
+            return True
+
+        def closing(*_args):
+            window.set_visible(False)
+            return True
+
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, show_window)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, shutdown_and_quit)
 
         start_view = self.initial_page or load_role() or "choose"
         show_view(start_view)

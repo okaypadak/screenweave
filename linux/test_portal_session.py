@@ -106,6 +106,29 @@ class PortalSessionTests(unittest.TestCase):
         self.assertEqual(ready[0].streams, [(12, 0, 0, 100, 80)])
         self.assertFalse(errors)
 
+    def test_persist_mode_and_restore_token(self):
+        bus, ready, errors, tokens = FakeBus(), [], [], []
+        session = PortalSession(
+            bus,
+            ready.append,
+            errors.append,
+            uint32=int,
+            persist_mode=2,
+            restore_token="old-token",
+            on_restore_token=tokens.append,
+        )
+        session.start()
+        bus.respond(0, {"session_handle": "/session/example"})
+        options = bus.calls[-1][1][-1]
+        self.assertEqual(options["types"], 2)
+        self.assertEqual(options["persist_mode"], 2)
+        self.assertEqual(options["restore_token"], "old-token")
+        bus.respond(0, {})
+        bus.respond(0, {"devices": 2, "restore_token": "new-token"})
+        self.assertEqual(tokens, ["new-token"])
+        self.assertEqual(session.state, "ready")
+        self.assertFalse(errors)
+
 
 if __name__ == "__main__":
     unittest.main()

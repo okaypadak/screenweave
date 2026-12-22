@@ -13,8 +13,12 @@ LAYOUT_REQUEST = b"ScreenWeave.Capture.v2.........."
 
 class CaptureReceiver:
     """All pointer operations and finish callbacks run on the GLib thread."""
-    def __init__(self, path, pointer, idle_add, finished, layout=None):
+    def __init__(self, path, pointer, idle_add, finished, layout=None,
+                 on_status=None, auto_reconnect=False, retry_delay=2.0):
         self.path, self.pointer, self.idle_add, self.finished = path, pointer, idle_add, finished
+        self.on_status = on_status
+        self.auto_reconnect = auto_reconnect
+        self.retry_delay = retry_delay
         self.events = queue.Queue(maxsize=512)
         self.stop = threading.Event()
         self.lock = threading.Lock()
@@ -34,17 +38,44 @@ class CaptureReceiver:
                 self.scheduled = True
                 self.idle_add(self._drain)
 
-    def _receive(self):
-        error = None
+    def _report(self, message):
+        if self.on_status is not None and not self.stop.is_set():
+            self.idle_add(self._deliver_status, message)
+
+    def _deliver_status(self, message):
+        if not self.closed and self.on_status is not None:
+            self.on_status(message)
+        return False
+
+    def _configure_socket(self, sock):
+        if hasattr(sock, "settimeout"):
+            sock.settimeout(None)
+        if hasattr(sock, "setsockopt"):
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                for name, value in (("TCP_KEEPIDLE", 30), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3)):
+                    option = getattr(socket, name, None)
+                    if option is not None:
+                        sock.setsockopt(socket.IPPROTO_TCP, option, value)
+            except OSError:
+                pass
+
+    def _release_on_drop(self):
         try:
-            sock = open_paired(self.path, LAYOUT_REQUEST if self.layout is not None else REQUEST)
-            if hasattr(sock, "settimeout"):
-                sock.settimeout(300)
-            with self.lock:
-                if self.stop.is_set():
-                    sock.close()
-                    return
-                self.sock = sock
+            self.events.put_nowait((mouse_protocol.RELEASE_ALL, 0, 0, 0))
+            self._schedule()
+        except queue.Full:
+            pass
+
+    def _receive_once(self):
+        sock = open_paired(self.path, LAYOUT_REQUEST if self.layout is not None else REQUEST)
+        self._configure_socket(sock)
+        with self.lock:
+            if self.stop.is_set():
+                sock.close()
+                return
+            self.sock = sock
+        try:
             if self.layout is not None:
                 data = json.dumps({"version": 1, "displays": self.layout}, ensure_ascii=False,
                                   separators=(",", ":")).encode("utf-8")
@@ -53,6 +84,7 @@ class CaptureReceiver:
                 sock.sendall(struct.pack(">I", len(data)) + data)
             if sock.recv(1) != b"\x04":
                 raise ConnectionError("Windows fare gönderimini kabul etmedi")
+            self._report("Karşı fareye bağlı; geçiş bekleniyor.")
             while not self.stop.is_set():
                 data = bytearray()
                 while len(data) < mouse_protocol.PACKET.size:
@@ -68,17 +100,37 @@ class CaptureReceiver:
                 except queue.Full:
                     raise RuntimeError("Fare aktarım kuyruğu doldu")
                 self._schedule()
-        except Exception as exc:
-            if not self.stop.is_set():
-                error = str(exc)
         finally:
             with self.lock:
-                sock = self.sock
-                self.sock = None
-            if sock:
-                sock.close()
-            if not self.stop.is_set():
-                self.idle_add(self._finish, error)
+                if self.sock is sock:
+                    self.sock = None
+            sock.close()
+
+    def _receive(self):
+        error = None
+        while not self.stop.is_set():
+            try:
+                self._receive_once()
+            except (EOFError, ConnectionError, OSError, TimeoutError) as exc:
+                if self.stop.is_set():
+                    break
+                reason = str(exc) or exc.__class__.__name__
+                if not self.auto_reconnect:
+                    error = reason
+                    break
+                self._release_on_drop()
+                self._report(f"Bağlantı koptu ({reason}); yeniden bağlanılıyor…")
+                self.stop.wait(self.retry_delay)
+                continue
+            except Exception as exc:
+                if not self.stop.is_set():
+                    error = str(exc) or exc.__class__.__name__
+                break
+            else:
+                if not self.auto_reconnect:
+                    break
+        if not self.stop.is_set():
+            self.idle_add(self._finish, error)
 
     def _drain(self):
         if self.closed:
