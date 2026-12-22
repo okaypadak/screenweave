@@ -70,19 +70,21 @@ class IdleDimTray:
         self.pause.triggered.connect(self.toggle_dimming)
         self.menu.addSeparator()
         self.menu.addAction("Duvar kâğıdını güncelle", self.sync_wallpaper)
-        self.menu.addAction("Eşleştirme bilgilerini kopyala", self.copy_pairing)
+        self.menu.addAction("Sunucu eşleştirme bilgilerini kopyala", self.copy_pairing)
         self.menu.addAction("Ağ ayarları…", self.configure_network)
         self.menu.addAction("Fare paylaşımı", self.open_mouse_sharing)
         self.menu.addSeparator()
         self.autostart = self.menu.addAction("Oturum açınca başlat")
         self.autostart.setCheckable(True)
         self.autostart.triggered.connect(self.set_autostart)
-        self.menu.addAction("Çıkış", app.quit)
+        self.menu.addAction("Çıkış", self.exit_app)
 
+        self.app = app
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_tray_activated)
         self.process = QProcess(app)
+        self.sharing_process = QProcess(app)
         self.process.finished.connect(self.operation_finished)
         self.process.errorOccurred.connect(self.operation_error)
         self.timer = QTimer(app)
@@ -143,13 +145,26 @@ class IdleDimTray:
             self.open_mouse_sharing()
 
     def open_mouse_sharing(self):
+        if self.sharing_process.state() != QProcess.ProcessState.NotRunning:
+            return
         script = DATA_ROOT / "mouse-sharing-gtk.py"
         if not script.is_file():
             self.notify_error("Fare paylaşımı arayüzü kurulu değil.")
             return
-        started, _pid = QProcess.startDetached(sys.executable, [str(script)])
-        if not started:
+        self.sharing_process.start(sys.executable, [str(script)])
+        if not self.sharing_process.waitForStarted(2000):
             self.notify_error("Fare paylaşımı arayüzü açılamadı.")
+
+    def exit_app(self):
+        if self.sharing_process.state() != QProcess.ProcessState.NotRunning:
+            self.sharing_process.terminate()
+            if not self.sharing_process.waitForFinished(2000):
+                self.sharing_process.kill()
+                self.sharing_process.waitForFinished(1000)
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.terminate()
+            self.process.waitForFinished(1000)
+        self.app.quit()
 
     def sync_wallpaper(self):
         script = DATA_ROOT / "kde.py"
